@@ -302,3 +302,55 @@ describe('questionsOf', () => {
     expect(viaResident[0]?.questions?.[0]?.callId).toBe('d')
   })
 })
+
+describe('collectSessionSignals with live pending requests', () => {
+  it('classifies a session whose blocking request is pending live even with an empty projection', () => {
+    // The real-world defect: a blocking `ask_user_question` never folds into
+    // the `userQuestions` projection (the fold only tracks the timed schema),
+    // so the session showed an on-screen card while the board filed it under
+    // "recent". The Session UI card closes that gap.
+    const signals = collectSessionSignals(
+      { byId: { a: { id: 'a', displayTitle: 'A', running: false } }, phase: 'ready' },
+      new Set(['a']),
+    )
+    expect(signals).toHaveLength(1)
+    expect(signals[0]?.awaitingDecision).toBe(true)
+  })
+
+  it('keeps a session without a live mark on the projection-only rule', () => {
+    const signals = collectSessionSignals(
+      { byId: { a: { id: 'a', displayTitle: 'A', running: false } }, phase: 'ready' },
+      new Set(['b']),
+    )
+    expect(signals[0]?.awaitingDecision).toBe(false)
+  })
+
+  it('merges with the projection: either signal classifies', () => {
+    const withProjection = collectSessionSignals(
+      {
+        byId: { a: { id: 'a', projectionValues: { userQuestions: { active: [{ callId: 'c' }] } } } },
+        phase: 'ready',
+      },
+      undefined,
+    )
+    expect(withProjection[0]?.awaitingDecision).toBe(true)
+    expect(withProjection[0]?.questions).toBeUndefined()
+
+    const withBoth = collectSessionSignals(
+      {
+        byId: { a: { id: 'a', projectionValues: { userQuestions: { active: [{ callId: 'c' }] } } } },
+        phase: 'ready',
+      },
+      new Set(['a']),
+    )
+    expect(withBoth[0]?.awaitingDecision).toBe(true)
+  })
+
+  it('keeps an unattributed live mark from leaking onto other sessions', () => {
+    const signals = collectSessionSignals(
+      { byId: { a: { id: 'a' }, b: { id: 'b' } }, phase: 'ready' },
+      new Set(),
+    )
+    expect(signals.every(signal => !signal.awaitingDecision)).toBe(true)
+  })
+})

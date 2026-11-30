@@ -193,6 +193,46 @@ describe('createBoardStore', () => {
     store.dispose()
   })
 
+  it('classifies a session with a pending live request as a decision', () => {
+    const sessions = mutableSessions([row('d-live')])
+    const liveListeners = new Set<() => void>()
+    let liveSnapshot: ReadonlySet<string> = new Set()
+    const live = {
+      getSnapshot: () => liveSnapshot,
+      subscribe(listener: () => void) {
+        liveListeners.add(listener)
+        return () => liveListeners.delete(listener)
+      },
+    }
+    const { store } = build({ sessions: sessions.service, liveQuestions: live })
+    expect(store.getSnapshot().board.counts.decision).toBe(0)
+
+    liveSnapshot = new Set(['d-live'])
+    for (const listener of liveListeners) listener()
+    expect(store.getSnapshot().board.counts).toEqual({ decision: 1, executing: 0, recent: 0 })
+    store.dispose()
+  })
+
+  it('drops the decision classification when the live request settles', () => {
+    const sessions = mutableSessions([row('d-live')])
+    const liveListeners = new Set<() => void>()
+    let liveSnapshot: ReadonlySet<string> = new Set(['d-live'])
+    const live = {
+      getSnapshot: () => liveSnapshot,
+      subscribe(listener: () => void) {
+        liveListeners.add(listener)
+        return () => liveListeners.delete(listener)
+      },
+    }
+    const { store } = build({ sessions: sessions.service, liveQuestions: live })
+    expect(store.getSnapshot().board.counts.decision).toBe(1)
+
+    liveSnapshot = new Set()
+    for (const listener of liveListeners) listener()
+    expect(store.getSnapshot().board.counts).toEqual({ decision: 0, executing: 0, recent: 1 })
+    store.dispose()
+  })
+
   it('starts with the configured default collapse mode', async () => {
     const { store } = build({ loadConfig: () => Promise.resolve({ ...defaults(), defaultCollapsed: 'all' }) })
     await Promise.resolve()

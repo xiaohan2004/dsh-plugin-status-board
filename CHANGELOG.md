@@ -4,6 +4,15 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.5.1] — 2026-11-30
+
+### Fixed
+
+- **Sessions waiting on blocking questions or plan reviews appear on the decision board.**
+  The board follows the pending cards published by the Session UI and still reads
+  the `userQuestions` projection for timed questions. It picks up cards that were
+  already open when the plugin connected. Official cards handle answers.
+
 ## [0.5.0] — 2026-10-28
 
 ### Added

@@ -23,7 +23,7 @@
 
 | Board | Rule | The question it answers |
 | :--- | :--- | :--- |
-| **Needs my decision** | The session has an unanswered `ask_user_question` in its `userQuestions` projection (plan review included) | “What must I handle now?” |
+| **Needs my decision** | A timed question is pending in the `userQuestions` projection, or DSH publishes a pending question or plan-review card for the session | “What must I handle now?” |
 | **Running** | The agent is working and needs nothing from you | “What is running in the background?” |
 | **Completed unread** | The platform's own `completionUnread` state: the session finished a run, is not on screen, and has not been opened since | “What finished without me seeing the result?” |
 | **Recent records** | Everything else that saw activity inside the default 7-day window | “What moved recently?” |
@@ -67,7 +67,7 @@ The three classifier boards are **exclusive**: one session lands on exactly one 
 - **Inline question card in the floating board** — decision rows expand; `continued` questions submit in place, while `open` questions point at the session's own card.
 - **Three collapsible classifier boards** — `Needs my decision` / `Running` / `Recent records`. Only the archival board starts collapsed, so the two that matter stay open. "Completed unread" stays permanently expanded and takes none of the configuration options.
 - **Correct precedence** — a session waiting on your decision lands on the decision board even while its agent is still running; it never drowns in "Running".
-- **Live, not polled** — subscribes to the session list Harness already publishes. No polling, no re-scanning session logs.
+- **Live updates** — subscribes to the session list and pending question cards that Harness publishes. Blocking questions and plan reviews appear without polling or re-scanning session logs.
 - **Remembers your collapse choices** — the sidebar folders and the three classifier board sections share one set of choices, persisted per browser in `localStorage`.
 - **Bilingual** — UI copy and the Plugin Manager's title/description follow the Harness language setting (Chinese / English).
 - **Theme-aware** — every colour comes from Harness theme tokens, so light and dark themes follow automatically.
@@ -249,7 +249,11 @@ dsh-plugin-status-board/
 The board lists top-level sessions only. Sessions spawned as **subagent children** (`origin: 'subagent'`, or a row carrying a parent id) are already reflected on their parent, and a **blank** session that never exchanged a message has no state to report — its default title is just the workspace name, which reads as a phantom row.
 
 **A session is on "Needs my decision" but it is still running — why?**
-By design. "The agent is still working" and "it cannot proceed without your call" can both be true, and the second one is the blocker. The decision is derived from one runtime projection: `userQuestions.active` (a tool waiting for the human, plan review included).
+A session waiting for an answer goes to the decision board first. The board reads timed questions from `userQuestions.active` and pending question or plan-review cards published by the Session UI. The official card still handles the answer.
+
+When a session has several pending items, the board reads the card DSH currently publishes. Permission approvals do not participate in this classification.
+
+After a browser reload, a blocking question appears when DSH republishes its card. The projection still covers timed questions.
 
 Team-task `pending` rows deliberately play no part: on disk a task row carries only `id/revision/subject/status` (there is no `ready` field), and a finished ticket keeps its rows `pending` forever. An earlier version keyed on them and pinned sessions that had ended days earlier to the decision board.
 

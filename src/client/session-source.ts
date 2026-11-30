@@ -23,11 +23,14 @@
  *    keeps listing its `pending` tasks forever, so treating them as "needs a
  *    decision" pins a completed session to the decision board indefinitely.
  * 2. **A parked question is an `ask_user_question` call without its result.**
- *    That is what the logs show for a genuinely blocked session, and it is the
- *    only signal that truly puts work on the user's desk.
+ *    That is what the logs show for a timed question waiting for an answer.
  *
- * The consequence: the decision board is driven ONLY by the `userQuestions`
- * projection. Anything broader invents a state the runtime does not have.
+ * ## The blocking-call gap
+ *
+ * The projection's fold only tracks `ask_user_question` calls made under the
+ * timed tool schema; calls made under the blocking schema (the shipped
+ * presets) and direct plan reviews surface as pending cards in the Session
+ * UI. A session counts as awaiting a decision when either signal is present.
  * @module dsh-plugin-status-board/client/session-source
  */
 
@@ -241,9 +244,13 @@ function projectionOf(summary: SessionSummaryLike, id: string, list: SessionList
  *   report, and their default title (the workspace name) reads as a phantom row.
  *
  * @param list - the snapshot (may be `undefined` before the first publication).
+ * @param liveQuestions - sessions with a published question or plan-review card.
  * @returns one signal per visible top-level session, in snapshot order.
  */
-export function collectSessionSignals(list: SessionListLike | undefined): SessionSignal[] {
+export function collectSessionSignals(
+  list: SessionListLike | undefined,
+  liveQuestions?: ReadonlySet<string> | undefined,
+): SessionSignal[] {
   const byId = list?.byId
   if (byId === undefined) return []
 
@@ -259,12 +266,13 @@ export function collectSessionSignals(list: SessionListLike | undefined): Sessio
 
     const projection = projectionOf(summary, summary.id, list)
     const questions = questionsOf(projection)
+    const livePending = liveQuestions?.has(summary.id) === true
     signals.push({
       id: summary.id,
       title: titleOf(summary, summary.id),
       workspacePath: typeof summary.cwd === 'string' && summary.cwd.length > 0 ? summary.cwd : undefined,
       running: summary.running === true,
-      awaitingDecision: isAwaitingDecision(projection),
+      awaitingDecision: isAwaitingDecision(projection) || livePending,
       ...(questions.length === 0 ? {} : { questions }),
       lastActivityAt: lastActivityOf(summary),
     })
