@@ -4,6 +4,14 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.6.1] — 2026-12-01
+
+### Fixed
+
+- Added a Session Status Board page after the built-in DSH settings sections.
+  Both settings entry points use DSH switches and buttons, with separate rows
+  for each notification type and its sound and test controls.
+
 ## [0.6.0] — 2026-12-01
 
 ### Added

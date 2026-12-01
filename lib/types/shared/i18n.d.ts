@@ -22,13 +22,19 @@ export interface LocaleFile {
         readonly help: string;
         readonly decision: string;
         readonly completed: string;
+        readonly decisionDescription: string;
+        readonly completedDescription: string;
+        readonly soundLabel: string;
         readonly sound: string;
         readonly test: string;
+        readonly sendTest: string;
+        readonly testing: string;
         readonly testBody: string;
         readonly sent: string;
         readonly denied: string;
         readonly unavailable: string;
         readonly badge: string;
+        readonly badgeDescription: string;
         readonly badgeUnavailable: string;
     };
     readonly panel: {

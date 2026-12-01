@@ -64,10 +64,11 @@ describe('built artifacts', () => {
     const required = [...client.matchAll(/require\("([^"]+)"\)/g)].map(match => match[1])
     expect(required.length).toBeGreaterThan(0)
     for (const specifier of required) {
-      expect(['react', 'react-dom', 'react/jsx-runtime', 'react-dom/client'], specifier).toContain(specifier)
+      expect([
+        'react', 'react-dom', 'react/jsx-runtime', 'react-dom/client', '@deepseek-ai/dsh-client-ui-primitives',
+      ], specifier).toContain(specifier)
     }
-    // The bundle must never import a Harness client package.
-    expect(client).not.toContain('@deepseek-ai/dsh-client')
+    expect(required).toContain('@deepseek-ai/dsh-client-ui-primitives')
   })
 
   it('inlines both locale dictionaries rather than fetching them lazily', () => {

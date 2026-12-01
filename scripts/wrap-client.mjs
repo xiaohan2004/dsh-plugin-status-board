@@ -10,10 +10,9 @@
  *     factory: (require) => { ... return module.exports },
  *   })
  *
- * `require` resolves against the browser module table (`react`,
- * `react-dom`, `react/jsx-runtime`), which is why those stay external in
- * `tsdown.config.mjs`. This script is the only build step that knows the
- * envelope; everything the factory contains is ordinary bundled code.
+ * `require` resolves against the browser module table. React stays external
+ * in `tsdown.config.mjs`, and the settings view looks up optional DSH controls
+ * here through the same loader.
  */
 import { readFile, writeFile, unlink } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
@@ -42,6 +41,14 @@ const wrapped = `window.__ModuleLoader__.load({
     var module = { exports: {} };
     var exports = module.exports;
 ${body}
+    const applyClient = module.exports.apply;
+    module.exports.apply = (ctx) => applyClient(ctx, () => {
+      try {
+        return require("@deepseek-ai/dsh-client-ui-primitives");
+      } catch {
+        return undefined;
+      }
+    });
     return module.exports;
   },
 });

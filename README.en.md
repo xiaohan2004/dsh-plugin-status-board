@@ -102,7 +102,7 @@ lib/
 
 ## System notifications
 
-Open **Settings → Plugins → Session Status Board → Configuration** in DSH to set notifications and sound independently for “Needs my decision” and “Completed unread,” or send a test for either type. Both types and sounds are enabled by default. Preferences are stored on the current device. In a browser, use a test button to grant notification permission when prompted.
+Open **Settings → Session Status Board** to set notifications and sound for “Needs my decision” and “Completed unread,” or send a test for either type. The page follows DSH's built-in settings entries. The plugin's Configuration pane has the same controls. Both types and sounds are enabled by default, and preferences are stored on the current device. In a browser, use a test button to grant notification permission when prompted.
 
 - **Needs my decision** alerts you when a background session starts waiting for approval, an answer, or a plan review, or stops unexpectedly.
 - **Completed unread** alerts you when a turn ends successfully while DSH is in the background. This includes the selected conversation, even when DSH shows no unread dot.

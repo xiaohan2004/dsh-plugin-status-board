@@ -41,7 +41,7 @@ import type { AnswerBatch } from '../shared/types.ts'
 import { createBoardStore, loadPublishedConfig, type BoardStore, type CollapseStorage } from './store.ts'
 import type { SessionListLike } from './session-source.ts'
 import { createPendingInteractionSource, type UiSessionInteractionSources } from './pending-interactions.ts'
-import { NotificationBadge, NotificationSettings } from './NotificationSettings.tsx'
+import { NotificationBadge, NotificationSettings, type NotificationControls } from './NotificationSettings.tsx'
 import { createNotificationPreferences, watchBackgroundNotifications } from './notifications.ts'
 import enFile from '../../locale/en.json'
 import zhFile from '../../locale/zh.json'
@@ -148,7 +148,7 @@ export function flattenDictionary(value: unknown, prefix = ''): Record<string, s
  *
  * @param ctx - the Cordis client context.
  */
-export function apply(ctx: ClientContext): void {
+export function apply(ctx: ClientContext, getNotificationControls?: () => NotificationControls | undefined): void {
   // ── Locale dictionaries ───────────────────────────────────────────────────
   // Registering through the service keeps the Harness language switch and the
   // panel copy in sync. The panel also translates locally, so it renders
@@ -279,9 +279,20 @@ export function apply(ctx: ClientContext): void {
       ...(storage !== undefined ? { positionStorage: storage } : {}),
     }), createElement(NotificationBadge, { preferences, store, useSessionStatus }))
 
-  const NotificationConfig = (): ReactElement => createElement(NotificationSettings, { preferences, store })
+  const NotificationConfig = (): ReactElement => createElement(NotificationSettings, {
+    preferences, store, controls: getNotificationControls?.(),
+  })
+  const NotificationSection = (): ReactElement => createElement(NotificationSettings, {
+    preferences, store, controls: getNotificationControls?.(), standalone: true,
+  })
   ctx.slots.inject('plugins.bundle.config', () =>
     ctx.slots.register({ name: 'plugins.bundle.config', key: 'dsh-plugin-status-board' }, NotificationConfig),
+  )
+  // DSH's built-in settings sections end with Agent presets at order 20.
+  ctx.slots.inject('settings.section', () =>
+    ctx.slots.register({
+      name: 'settings.section', id: 'status-board-notifications', order: 30, label: navLabel,
+    }, NotificationSection),
   )
 
   ctx.slots.inject('sidebar.panellist', () =>

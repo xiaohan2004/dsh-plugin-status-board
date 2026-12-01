@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { useEffect, useId, useRef, useState, useSyncExternalStore, type ComponentType, type ReactNode } from 'react'
 import { createTranslate } from '../shared/i18n.ts'
 import { isCompletionUnread, useSessionStatusMap, type UseSessionStatus } from './completion-unread.ts'
 import {
@@ -11,82 +11,254 @@ interface Props {
   readonly store: BoardStore
 }
 
+interface SwitchProps {
+  readonly label: string
+  readonly checked: boolean
+  readonly disabled?: boolean
+  readonly onChange: (checked: boolean) => void
+}
+
+interface ButtonProps {
+  readonly children: ReactNode
+  readonly 'aria-label': string
+  readonly size: 'sm'
+  readonly variant: 'ghost'
+  readonly disabled?: boolean
+  readonly onClick: () => void
+}
+
+/** The two controls supplied by DSH's browser module loader. */
+export interface NotificationControls {
+  readonly Switch?: ComponentType<SwitchProps>
+  readonly Button?: ComponentType<ButtonProps>
+}
+
 const KINDS: readonly NoticeKind[] = ['decision', 'completed']
 
-/** Device-local settings, shown in the bundle's settings page. */
-export function NotificationSettings({ preferences, store }: Props) {
+const SETTINGS_CSS = String.raw`
+.status-board-notifications {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 720px;
+  min-width: 0;
+  color: var(--dsw-alias-label-primary);
+}
+.status-board-notifications__header { margin-bottom: 16px; }
+.status-board-notifications__title {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+.status-board-notifications__hint {
+  margin: 4px 0 0;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--dsw-alias-label-secondary);
+  overflow-wrap: anywhere;
+}
+.status-board-notifications__section {
+  padding: 14px 0;
+  border-top: 1px solid var(--dsw-alias-border-l2);
+}
+.status-board-notifications__row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 14px;
+}
+.status-board-notifications__row > :last-child { flex-shrink: 0; }
+.status-board-notifications__label {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 22px;
+}
+.status-board-notifications__options {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  margin-top: 12px;
+}
+.status-board-notifications__sound {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 28px;
+  font-size: 13px;
+  color: var(--dsw-alias-label-secondary);
+}
+.status-board-notifications__result[data-status="sent"] { color: var(--dsw-alias-state-success-primary); }
+.status-board-notifications__result[data-status="denied"],
+.status-board-notifications__result[data-status="unavailable"] { color: var(--dsw-alias-state-error-primary); }
+.status-board-notifications__switch {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  width: 34px;
+  height: 20px;
+  padding: 2px;
+  border: 1px solid transparent;
+  border-radius: 20px;
+  background: var(--dsw-alias-bg-layer-3);
+  cursor: pointer;
+}
+.status-board-notifications__switch > span {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--dsw-alias-bg-layer-1);
+}
+.status-board-notifications__switch[aria-checked="true"] {
+  justify-content: flex-end;
+  background: var(--dsw-alias-state-business-primary);
+}
+.status-board-notifications__button {
+  min-height: 28px;
+  padding: 2px 10px;
+  border: 1px solid var(--dsw-alias-border-l3);
+  border-radius: var(--dsw-radius-md);
+  background: var(--dsw-alias-bg-layer-1);
+  color: inherit;
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+.status-board-notifications__switch:disabled,
+.status-board-notifications__button:disabled { opacity: .5; cursor: default; }
+.status-board-notifications__switch:focus-visible,
+.status-board-notifications__button:focus-visible {
+  outline: var(--dsw-focus-ring-width, 2px) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
+  outline-offset: 2px;
+}
+`
+
+function FallbackSwitch({ checked, disabled, label, onChange }: SwitchProps) {
+  return (
+    <button
+      className="status-board-notifications__switch" type="button" role="switch" aria-label={label}
+      aria-checked={checked} disabled={disabled} onClick={() => onChange(!checked)}
+    >
+      <span aria-hidden="true" />
+    </button>
+  )
+}
+
+function FallbackButton({ children, 'aria-label': label, disabled, onClick }: ButtonProps) {
+  return (
+    <button className="status-board-notifications__button" type="button" aria-label={label} disabled={disabled} onClick={onClick}>
+      {children}
+    </button>
+  )
+}
+
+/** Share the view between the bundle pane and the dedicated settings section. */
+export function NotificationSettings({ preferences, store, controls, standalone }: Props & {
+  readonly controls?: NotificationControls | undefined
+  readonly standalone?: boolean
+}) {
   const settings = useSyncExternalStore(preferences.subscribe, preferences.getSnapshot, preferences.getSnapshot)
   const { locale } = useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot)
   const t = createTranslate(locale)
-  const [result, setResult] = useState<'sent' | 'denied' | 'unavailable' | undefined>()
-  const [testing, setTesting] = useState(false)
+  const titleId = useId()
+  const [result, setResult] = useState<{ kind: NoticeKind; status: 'sent' | 'denied' | 'unavailable' }>()
+  const [testing, setTesting] = useState<NoticeKind | undefined>()
   const supported = typeof Notification !== 'undefined'
+  const badgeSupported = supportsAppBadge()
+  const Switch = controls?.Switch ?? FallbackSwitch
+  const Button = controls?.Button ?? FallbackButton
 
   async function test(kind: NoticeKind): Promise<void> {
     if (typeof Notification === 'undefined') return
-    setTesting(true)
+    setTesting(kind)
     setResult(undefined)
     try {
       const permission = Notification.permission === 'default'
         ? await Notification.requestPermission()
         : Notification.permission
       if (permission !== 'granted') {
-        setResult('denied')
+        setResult({ kind, status: 'denied' })
         return
       }
       const sound = kind === 'decision' ? settings.decisionSound : settings.completedSound
-      setResult(showNotification(t(`notification.${kind}`), {
+      const triggered = showNotification(t(`notification.${kind}`), {
         body: t('notification.testBody'),
         silent: !sound,
-      }) ? 'sent' : 'unavailable')
+      })
+      setResult({ kind, status: triggered ? 'sent' : 'unavailable' })
     } catch {
-      setResult('unavailable')
+      setResult({ kind, status: 'unavailable' })
     } finally {
-      setTesting(false)
+      setTesting(undefined)
     }
   }
 
   return (
-    <fieldset>
-      <legend>{t('notification.settings')}</legend>
-      <p>{t('notification.help')}</p>
+    <section className="status-board-notifications" aria-labelledby={titleId}>
+      <style>{SETTINGS_CSS}</style>
+      <header className="status-board-notifications__header">
+        <h2 className="status-board-notifications__title" id={titleId}>
+          {t(standalone ? 'panel.title' : 'notification.settings')}
+        </h2>
+        <p className="status-board-notifications__hint">{t('notification.help')}</p>
+        {!supported && <p className="status-board-notifications__hint">{t('notification.unavailable')}</p>}
+      </header>
       {KINDS.map(kind => {
         const sound = kind === 'decision' ? 'decisionSound' : 'completedSound'
+        const label = t(`notification.${kind}`)
+        const sectionId = titleId + '-' + kind
         return (
-          <div key={kind}>
-            <label>
-              <input type="checkbox" checked={settings[kind]} onChange={e => preferences.set(kind, e.currentTarget.checked)} />
-              {t(`notification.${kind}`)}
-            </label>{' '}
-            <label>
-              <input
-                type="checkbox"
-                checked={settings[sound]}
-                disabled={!settings[kind]}
-                onChange={e => preferences.set(sound, e.currentTarget.checked)}
-              />
-              {t('notification.sound', { kind: t(`notification.${kind}`) })}
-            </label>{' '}
-            <button type="button" disabled={!supported || testing} onClick={() => { void test(kind) }}>
-              {t('notification.test', { kind: t(`notification.${kind}`) })}
-            </button>
-          </div>
+          <section className="status-board-notifications__section" key={kind} aria-labelledby={sectionId}>
+            <div className="status-board-notifications__row">
+              <div>
+                <h3 className="status-board-notifications__label" id={sectionId}>{label}</h3>
+                <p className="status-board-notifications__hint">{t(`notification.${kind}Description`)}</p>
+              </div>
+              <Switch label={label} checked={settings[kind]} onChange={checked => preferences.set(kind, checked)} />
+            </div>
+            <div className="status-board-notifications__options">
+              <div className="status-board-notifications__sound">
+                <span>{t('notification.soundLabel')}</span>
+                <Switch
+                  label={t('notification.sound', { kind: label })}
+                  checked={settings[sound]}
+                  disabled={!settings[kind]}
+                  onChange={checked => preferences.set(sound, checked)}
+                />
+              </div>
+              <Button
+                aria-label={t('notification.test', { kind: label })} size="sm" variant="ghost"
+                disabled={!supported || testing !== undefined} onClick={() => { void test(kind) }}
+              >
+                {t(testing === kind ? 'notification.testing' : 'notification.sendTest')}
+              </Button>
+            </div>
+            {result?.kind === kind && (
+              <p
+                className="status-board-notifications__hint status-board-notifications__result"
+                data-status={result.status} role="status"
+              >
+                {t(`notification.${result.status}`)}
+              </p>
+            )}
+          </section>
         )
       })}
-      <label>
-        <input
-          type="checkbox"
-          checked={settings.badge}
-          disabled={!supportsAppBadge()}
-          onChange={e => preferences.set('badge', e.currentTarget.checked)}
+      <div className="status-board-notifications__section status-board-notifications__row">
+        <div>
+          <h3 className="status-board-notifications__label">{t('notification.badge')}</h3>
+          <p className="status-board-notifications__hint">
+            {t(badgeSupported ? 'notification.badgeDescription' : 'notification.badgeUnavailable')}
+          </p>
+        </div>
+        <Switch
+          label={t('notification.badge')} checked={badgeSupported && settings.badge} disabled={!badgeSupported}
+          onChange={checked => preferences.set('badge', checked)}
         />
-        {t('notification.badge')}
-      </label>
-      {!supportsAppBadge() && <p>{t('notification.badgeUnavailable')}</p>}
-      <p role="status">
-        {!supported ? t('notification.unavailable') : result === undefined ? '' : t(`notification.${result}`)}
-      </p>
-    </fieldset>
+      </div>
+    </section>
   )
 }
 

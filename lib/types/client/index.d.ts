@@ -33,6 +33,7 @@
  */
 import { type CollapseStorage } from './store.ts';
 import type { SessionListLike } from './session-source.ts';
+import { type NotificationControls } from './NotificationSettings.tsx';
 /**
  * Services the Client half requires; Cordis waits for all of them.
  *
@@ -101,4 +102,4 @@ export declare function flattenDictionary(value: unknown, prefix?: string): Reco
  *
  * @param ctx - the Cordis client context.
  */
-export declare function apply(ctx: ClientContext): void;
+export declare function apply(ctx: ClientContext, getNotificationControls?: () => NotificationControls | undefined): void;
