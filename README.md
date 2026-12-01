@@ -253,7 +253,7 @@ DOM 不残留。样式是面板组件内的 `<style>` 元素，随组件卸载�
 
 ## 发布说明
 
-本 fork 通过 GitHub 默认分支分发。仓库保留了上游的 [npm 发布工作流](.github/workflows/release.yml)，发布 GitHub Release 会触发该工作流。实际发布需要同名 npm 包的发布权限和仓库的 `NPM_TOKEN`。
+本 fork 通过 GitHub 默认分支和 Release 标签分发。Release 标签应与 `package.json` 的版本匹配。[npm 发布工作流](.github/workflows/release.yml) 只在上游仓库发布 npm 包。
 
 日常改动由 [CI](.github/workflows/ci.yml) 验证，包含类型检查、构建、测试和打包检查。发布前的版本校验及操作说明见 [AGENTS.md](AGENTS.md)。
 

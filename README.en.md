@@ -259,7 +259,7 @@ Nothing in the DOM. The styles are a `<style>` element inside the panel componen
 
 ## Releases
 
-This fork is distributed from the default GitHub branch. The repository retains the upstream [npm release workflow](.github/workflows/release.yml), triggered when a GitHub Release is published. Publishing to npm requires permission to publish the shared package name and the repository's `NPM_TOKEN`.
+This fork is distributed through the default GitHub branch and release tags. The release tag should match the version in `package.json`. The [npm release workflow](.github/workflows/release.yml) publishes the npm package from the upstream repository only.
 
 [CI](.github/workflows/ci.yml) checks types, builds the plugin, runs tests, and verifies the package. See [AGENTS.md](AGENTS.md) for version checks and release steps.
 

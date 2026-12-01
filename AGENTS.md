@@ -1,9 +1,15 @@
 # Agent instructions
 
-Scope: how to ship a release of this package. Everything here is derivable from
-the repository; nothing depends on a previous conversation.
+Scope: GitHub releases for this fork and the npm process retained for upstream.
 
-## What publishing is
+## GitHub Releases for this fork
+
+Verify the version, changelog, build and tests, then tag the matching commit on
+the default branch. Create the authorized GitHub Release from that tag and verify
+that DSH can install the tagged version. The fork ships its built files directly
+from GitHub. The npm workflow supports a manual dry run on the fork.
+
+## Upstream npm publishing
 
 `npm publish` from a laptop is **not** the release path and must not be used. A
 release happens when a GitHub Release is *published*:
@@ -13,7 +19,7 @@ release happens when a GitHub Release is *published*:
 - The human clicking *Publish release* is the single gate. Stop before it unless
   the current request explicitly authorises publishing.
 
-## The release procedure
+## The upstream release procedure
 
 ```bash
 # 1. Version and changelog.
@@ -143,7 +149,7 @@ The stylesheet is a single `String.raw` template in `src/client/styles.ts`. A
 backtick anywhere inside it — **including in a CSS comment** — terminates the
 template literal.
 
-## Verification bar
+## Upstream npm verification
 
 Before claiming a release worked, all of these need evidence, not inference:
 
