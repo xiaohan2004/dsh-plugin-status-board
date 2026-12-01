@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "会话状态看板",
-    "description": "把会话按「待我决策 / 正在执行 / 近期记录」归入三块可折叠看板，一屏掌握所有会话的真实状态。"
+    "description": "按待我决策、正在执行、完成未看和近期记录查看会话。待审批、待回答或因异常停下的会话会集中显示。"
   },
   "panel": {
     "title": "会话状态看板",
@@ -12,7 +12,7 @@
     "decision": "待我决策",
     "executing": "正在执行",
     "recent": "近期记录",
-    "decisionHint": "这些会话在等你拍板，才能继续",
+    "decisionHint": "这些会话有待处理交互，或因异常停下",
     "executingHint": "Agent 正在处理",
     "recentHint": "最近 {hours} 小时内有动静",
     "empty": "暂无会话",

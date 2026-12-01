@@ -5,8 +5,6 @@
 **DSH 会话状态分类看板插件 — 一屏看清每个会话到底卡在哪一步。**
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
-[![npm version](https://img.shields.io/npm/v/dsh-plugin-status-board.svg)](https://www.npmjs.com/package/dsh-plugin-status-board)
-[![npm downloads](https://img.shields.io/npm/dm/dsh-plugin-status-board.svg)](https://www.npmjs.com/package/dsh-plugin-status-board)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.6-3178c6.svg)](https://www.typescriptlang.org/)
 [![Node](https://img.shields.io/badge/Node-%E2%89%A520-339933.svg)](https://nodejs.org/)
 [![DSH Plugin](https://img.shields.io/badge/DSH-Plugin-247bbf.svg)](https://github.com/deepseek-ai/deepseek-harness)
@@ -19,16 +17,16 @@
 
 ## 这是什么
 
-`dsh-plugin-status-board` 是 DeepSeek Harness（DSH）的 Web UI 插件。它把 Harness 里散落在侧栏的会话，按**当前真实状态**重新归入可折叠看板：
+`dsh-plugin-status-board` 是 DeepSeek Harness（DSH）的 Web UI 插件。本仓库基于 [ccclucky/dsh-plugin-status-board](https://github.com/ccclucky/dsh-plugin-status-board)，增加了对 DSH 待处理交互和异常终止会话的识别。
 
 | 看板 | 判定规则 | 它回答的问题 |
 | :--- | :--- | :--- |
 | **待我决策** | 会话在等你审批、回答、审阅计划，或一轮执行因失败或异常中断而停住 | 「我现在必须处理什么？」 |
 | **正在执行** | 会话仍在执行或自动重试，且没有等待你处理的事项 | 「后台在跑什么？」 |
-| **完成未看** | 本轮已结束且无需处理，DSH 仍标记为 `completionUnread` | 「哪些结果我还没看？」 |
+| **完成未看** | 原本会显示在「近期记录」中，且 DSH 仍标记为 `completionUnread` | 「哪些结果我还没看？」 |
 | **近期记录** | 其余会话中，在默认 7 天窗口内有活动的 | 「最近动过什么？」 |
 
-三个判定栏是**排他的**：一个会话只会落入其中一块。「完成未看」不参与判定——它是平台以内存态广播的提醒（刷新即清空），作为常驻栏从「近期记录」中提升出来；「待我决策」「正在执行」里的行若带完成未读，则在状态记号上叠加绿点提醒，而不是把它挪走。这也正是它相对原生侧栏列表的价值——原生列表按工作区/时间排列，看不出「谁在等我」；看板按**行动优先级**排列。
+每个可见会话只出现一次。「完成未看」从「近期记录」中提取有未读标记的会话，因此也受近期窗口和条数上限约束。「待我决策」和「正在执行」中的会话保留原位置，并用绿点表示 DSH 的未读标记。
 
 ## 界面
 
@@ -53,15 +51,14 @@
 - **两个入口，各司其职**：侧栏「会话状态看板」行向下展开 **4 个状态目录**（像项目分组），点会话直接打开；悬浮入口弹出 **完整看板**。
 - **悬浮入口是环形分段按钮**：44px 圆钮上的 SVG 圆环按四种状态的数量比例分段着色（决策→执行→完成未看→近期）；中心显示最要紧的数字——有待处理工作时显示「待我决策＋完成未看」之和，否则显示会话总数。悬停或聚焦弹出四状态明细卡。
 - **悬浮入口可拖动**：拖到哪，面板就跟到哪（不再固定在下角）。位置会记住，下次打开还在原处；窗口变小或拔掉外接屏只会临时收进可视区，换回来仍是原来的摆放。拖到上半屏时面板自动改为向下展开。
-- **完成未看独立成栏**：跑完但没看结果的会话不再埋在「近期记录」里，侧栏树与浮窗面板都常驻「完成未看」栏，与环形按钮的四段保持同一口径。
+- **完成未看独立成栏**：侧栏树、浮窗看板和环形按钮都单独显示「完成未看」。
 - **行内完成提醒**：带完成未读的会话行，在状态记号右肩位叠加一个小绿点——与状态不互斥，一行可以同时在「待我决策」里且带着未读的完成结果。读的是平台经 `useSessionStatus` 广播的状态，插件不存储、不自建已读表，因此看板与原生侧栏的绿点永远不会口径不一。
 - **侧栏树是纯导航**：目录下是会话行，点击行为与工作区一致；不在树里放批准/回答按钮。
 - **状态标记有形态与动效**：目录静止（待决策实心琥珀点、进行中蓝色弧线、近期灰点）；会话行动态（待决策空心琥珀环缓慢呼吸、进行中蓝色弧线脉冲、近期静止）。不旋转，减少动态偏好下自动关闭。
 - **浮窗里的就地题卡**：浮窗的决策行可展开题目；`continued` 题直接提交，`open` 题仍指向会话里的官方题卡。
-- **三块判定栏可折叠**：`待我决策` / `正在执行` / `近期记录`；默认只折叠「近期记录」，让前两块——真正需要你注意的——始终展开。「完成未看」常驻展开，不占用配置的折叠选项。
+- **折叠记忆**：「待我决策」「正在执行」和「近期记录」的折叠状态由侧栏和浮窗共享，并保存在浏览器 `localStorage` 中，默认只折叠「近期记录」。「完成未看」在各入口默认展开，也可以临时折叠。
 - **状态优先级正确**：等待用户决策的会话即使 Agent 仍在执行，也归入「待我决策」，不会被「正在执行」淹没。
 - **实时跟随**：订阅 Harness 的会话列表和待处理交互状态，审批或回答结束后自动重新归类，无需轮询或重复扫描会话日志。
-- **折叠状态记忆**：侧栏目录与浮窗三块判定栏共用同一份展开/收起状态，按用户偏好持久化（`localStorage`）。
 - **中英双语**：界面文案与插件管理页标题/描述均随 Harness 语言设置切换。
 - **主题自适应**：配色全部取自 Harness 主题令牌，浅色/深色主题自动跟随。
 - **键盘与读屏可用**：每块看板的标题是真实 `<h2>`，内部是展开/收起按钮（WAI-ARIA accordion 模式），带 `aria-expanded` 与始终可解析的 `aria-controls`；标签同时播报看板名、动作与数量。面板标题用 `aria-labelledby` 关联，DOM id 由 `useId` 生成，多开面板不冲突。
@@ -69,46 +66,23 @@
 
 ---
 
-## 一键安装
+## 安装本 fork
 
-### 方式一：Plugin Manager（推荐）
-
-1. 打开 DSH Web UI → **Settings → Plugins**。
-2. 选择 **Install bundle**，填入本包的**绝对路径**（本地目录安装）或包名（已发布到 npm 时）。
-3. 安装完成后刷新页面，侧栏导航区会出现**会话状态看板**一行。点击该行会向下展开 4 个状态目录，点目录里的会话即可打开；悬浮按钮则会弹出完整看板。看板按 `Esc`、点面板外或点面板右上角 × 均可收起。
-
-### 方式二：命令行（从 npm 安装，推荐脚本化场景）
-
-包已发布到 npm，无需克隆或构建，`lib/` 产物随包分发：
+使用 Node.js 24 和 `package.json` 指定的 pnpm 版本构建。DSH 加载的是 `lib/` 下生成的 Host 和 Client 文件，GitHub 仓库提供构建所需的源码。
 
 ```bash
-npm install -g dsh-plugin-status-board        # 或 npm i dsh-plugin-status-board
-dsh plugin --profile <profile> add dsh-plugin-status-board
-```
-
-### 方式三：从本地目录安装
-
-```bash
-# 目录中必须已有 lib/ 产物（npm 安装的副本已自带）
-dsh plugin --profile <profile> add /absolute/path/to/dsh-plugin-status-board
-```
-
-### 方式四：从源码构建（Git 安装必须先构建）
-
-`lib/` 是构建产物，不进入版本库。从 Git 克隆后请先构建，再安装：
-
-```bash
-git clone https://github.com/ccclucky/dsh-plugin-status-board.git
+git clone https://github.com/xiaohan2004/dsh-plugin-status-board.git
 cd dsh-plugin-status-board
-pnpm install
-pnpm build      # 产出 lib/index.js（Host）与 lib/client.js（Client）
-pnpm test       # 运行全部单元测试
-
-# 构建完成后再交给 CLI 安装
-dsh plugin --profile <profile> add .
+pnpm install --frozen-lockfile
+pnpm build
+dsh plugin --profile web add .
 ```
 
-构建产物结构：
+将 `web` 换成实际使用的 profile。也可以在 DSH **设置 → 插件** 中打开安装入口，填入已构建目录的绝对路径。安装后刷新界面，展开侧栏的「会话状态看板」或点击悬浮按钮即可使用。
+
+本地目录安装已在 Windows 上用 DSH `0.2.2-rc.5` 验证。按包名 `dsh-plugin-status-board` 从 npm 安装，取得的是[上游发布的版本](https://www.npmjs.com/package/dsh-plugin-status-board)。
+
+安装需要以下构建产物。
 
 ```
 lib/
@@ -136,10 +110,10 @@ lib/
 
 | 配置项 | 类型 | 默认值 | 取值范围 | 说明 |
 | :--- | :--- | :--- | :--- | :--- |
-| `recentWindowHours` | number | `168` | 1 – 720 | 「近期记录」看板的时间窗口（小时），默认 7 天；超出窗口的会话不进入该看板。 |
-| `maxRecent` | number | `20` | 1 – 200 | 「近期记录」看板最多显示的行数；超出部分在看板底部提示「另有 N 个较早会话未显示」。 |
+| `recentWindowHours` | number | `168` | 1 – 720 | 「近期记录」和「完成未看」共享的时间窗口（小时），默认 7 天。 |
+| `maxRecent` | number | `20` | 1 – 200 | 「近期记录」和「完成未看」合计最多显示的行数。超出部分在「近期记录」中提示。 |
 | `defaultCollapsed` | string | `recent` | `decision` / `executing` / `recent` / `none` / `all` | 初次加载时哪块看板处于折叠状态。用户一旦手动折叠过，以用户选择为准。 |
-| `showEmptyBuckets` | boolean | `true` | `true` / `false` | 空看板是否仍渲染标题栏。设为 `false` 时，没有会话的看板整体隐藏。 |
+| `showEmptyBuckets` | boolean | `true` | `true` / `false` | 浮窗未在搜索时，是否显示空栏标题。 |
 
 > 越界值会被**钳制**到合法范围，类型错误会**回退**到默认值，而不是让插件加载失败——手工编辑的配置写错一个数字，不应让整个面板白屏。
 
@@ -177,7 +151,7 @@ lib/
 ## 开发
 
 ```bash
-pnpm install
+pnpm install --frozen-lockfile
 pnpm typecheck   # tsc --noEmit，strict + exactOptionalPropertyTypes
 pnpm test        # Vitest
 pnpm build       # 清理 → 声明文件 → 两半部打包 → Client 信封包装 → 产物自检
@@ -226,14 +200,16 @@ dsh-plugin-status-board/
 | `board.test.ts` | 分类优先级、排序稳定性、时间窗口、截断计数、折叠状态 |
 | `config.test.ts` | 默认值、上下界钳制、非法类型回退 |
 | `i18n.test.ts` | 中英键对齐、必需键校验、单遍占位符插值、相对时间 |
-| `session-source.test.ts` | 运行时快照适配、子会话/空白会话过滤、决策投影读取、题目负载裁剪、异常行容错 |
+| `session-source.test.ts` | 会话快照适配、子会话和空白会话过滤、终止状态与手动继续信号、题目负载裁剪、异常行容错 |
+| `pending-interactions.test.ts` | 识别待处理交互、兼容两种快照结构、按会话去重、结束或断开后清除状态 |
+| `turn-attention.test.ts` | 失败、异常中断、退出登录，以及续跑和派生会话对终止状态的影响 |
 | `completion-unread.test.ts` | 平台状态读取与容错（缺字段/未知会话/非布尔值一律视为未读=false）、计数边界 |
 | `store.test.ts` | 订阅通知、变更检测、折叠持久化、配置晚到不覆盖用户选择、卸载语义 |
 | `panel.test.tsx` | 服务端渲染：四栏看板（含完成未看提升与计数）、折叠、aria 关系可解析、加载/空/错误态、主题令牌、题卡展开/提交 |
 | `overlay.test.tsx` | 悬浮入口开关、Esc/外部点击收起、焦点进入/返回、拖动与点击的分界、位置持久化与重置、方向键微调、控制器通知语义 |
 | `fab-geometry.test.ts` | 位置记录的解析与容错、视口钳制（含窗口小于按钮）、面板半屏翻折与边缘避让、重置＝删键而非写默认值 |
 | `nav-entry.test.tsx` | 行点击拦截、portal 内联树、纯导航会话行、56px 轨道隐藏、无 nav 降级、卸载清理 |
-| `host.test.ts` | 配置路由 GET/HEAD/405、Allow 头、effect 清理、webServer 延迟挂载 |
+| `host.test.ts` | 配置路由 GET/HEAD/405、Allow 头、effect 清理、webServer 延迟挂载、终止状态投影注册 |
 | `manifest.test.ts` | 清单/补丁/locale/图标/MIT/LICENSE 一致性 |
 | `artifacts.test.ts` | 构建产物：Host 真实导出、Client 信封、React 外置、字典内联、样式未被改写 |
 
@@ -245,13 +221,13 @@ dsh-plugin-status-board/
 看板只列出**顶层**会话：子 Agent 派生的会话（`origin: 'subagent'` 或带父会话 id 的行）已体现在父会话上；从未交换过消息的空白会话也没有状态可报，且其默认标题就是工作区名，容易读成幽灵行。这样列出的才是「你真正在对话的会话」。
 
 **为什么某会话在「待我决策」里但它其实还在跑？**
-等待你处理时，会话优先归入「待我决策」。看板读取 DSH 发布到会话界面的待处理交互，包括权限审批、阻塞式提问和计划审阅。定时提问还可通过 `userQuestions.active` 投影识别。同一个会话只计一次，点开后可在会话里处理官方审批或题卡。
+等待你处理时，会话优先归入「待我决策」。看板读取 DSH 发布到会话界面的待处理交互，包括权限审批、阻塞式提问和计划审阅，并支持 DSH 用同一接口发布的其他交互。定时提问也可通过 `userQuestions.active` 识别。同一个会话只计一次，点开后可以在会话里处理。
 
 **跑到一半报错，会归到哪里？**
 
 - DSH 还在自动重试时，归入「正在执行」。
-- 本轮已因模型、工具或配置错误而终止，或因崩溃等原因异常中断，归入「待我决策」。点开读取报错会清掉未读提醒，待决策状态会保留到会话开始下一轮。
-- 你主动停止，或者本轮正常结束时，只有 DSH 仍标记未读才会显示在「完成未看」。
+- 本轮已因模型、工具或配置错误而终止，或因崩溃等原因异常中断，归入「待我决策」。打开会话可以清除 DSH 的未读提醒，待决策状态会保留到会话开始下一轮。
+- 你主动停止，或者本轮正常结束时，如果 DSH 仍标记未读且条目在近期范围内，就会显示为「完成未看」。
 
 全局登录提示本身没有对应的会话；如果某个会话因此失败，或 DSH 因退出登录而中断该会话，它会归入「待我决策」。旧宿主若不提供终止状态投影，看板仍能识别 DSH 已发布的「继续生成」信号。
 
@@ -273,45 +249,11 @@ DOM 不残留。样式是面板组件内的 `<style>` 元素，随组件卸载�
 
 ---
 
-## 发布流程（维护者）
+## 发布说明
 
-> 由 agent 执行发布时，先读仓库根的 [`AGENTS.md`](AGENTS.md)：那里有完整命令序列、各关卡的失败含义，以及几条「改了就会让 CI 红但本机绿」的构建不变量。
+本 fork 通过源码构建安装。仓库保留了上游的 [npm 发布工作流](.github/workflows/release.yml)，发布 GitHub Release 会触发该工作流。实际发布需要同名 npm 包的发布权限和仓库的 `NPM_TOKEN`。
 
-发布由 GitHub Actions 完成，**不在本机 `npm publish`**。唯一的闸门是「发布一个 Release」这个人工动作：
-
-1. 升版本号并同步 `CHANGELOG.md`，提交、推 `main`、等 CI 绿。
-2. 打 tag 并推送：`git tag -a v0.2.2 -m "..." && git push origin v0.2.2`。
-3. 建**草稿** Release 写说明：`gh release create v0.2.2 --draft --title ... --notes-file ...`。
-4. 确认无误后点 **Publish release** → `release.yml` 接管，此后无人值守。
-
-草稿阶段可随时改可撤，这是「发 Release 才发布」相对「推 tag 即发布」多出的那一次反悔机会。
-
-`release.yml` 在真正发布前逐条把关：
-
-| 关卡 | 不满足时 |
-| :--- | :--- |
-| tag 形如 `v*`，且去掉 `v` 后与 `package.json` 完全一致 | 失败，并提示「tag 是事实源，改清单而不是挪 tag」 |
-| 该版本尚未存在于 npm | 失败，提示先升版本（npm 禁止覆盖已发布版本） |
-| 版本号带预发布标识（`-rc.1` 等） | 自动改用 `--tag next`，不污染 `latest` |
-| typecheck / build / 单元与产物测试 / pack | 任一步红即不发布 |
-
-通过后执行 `npm publish --provenance`，凭据是仓库 secret **`NPM_TOKEN`**（经 `NODE_AUTH_TOKEN` 传入）。`--provenance` 需要的 Sigstore 证书由 runner 的 OIDC 身份换取，也就是 `id-token: write` 权限——**两者都要，它不是另一套登录方式**：去掉 `id-token` 发布照样成功，只是会静默丢掉溯源。发布后还会在一个与本次 checkout 毫无关系的干净目录里 `npm install` 回来并 `import()` 一次——这是唯一能发现「打包清单漏了文件、`exports` 写错」这类问题的步骤。
-
-> ⚠️ `setup-node` 必须同时配 `registry-url`，否则 `NODE_AUTH_TOKEN` 会被**静默忽略**，错误要到几步之后才以 `ENEEDAUTH` 出现。
-
-想在不发布的前提下验证整条链路，可在 **Actions → Release → Run workflow** 里勾上 dry run（默认勾选）：它会跑完全部关卡与构建，只跳过发布与装回。
-
-### 一次性配置
-
-只需要一个仓库 secret（本仓库已配好）：
-
-```bash
-# 从本机 .npmrc 取 token；经 stdin 传入，避免出现在命令行里被同机用户看到
-$tok = (Select-String -Path .npmrc -Pattern '_authToken=(\S+)').Matches[0].Groups[1].Value
-$tok | gh secret set NPM_TOKEN
-```
-
-建议在 npm 上另建一个 **Automation** 类型的 token（不能登录网页、不能改账户设置）替换现在这个——当前 token 可绕过 2FA，权限比发布所需的更宽。
+日常改动由 [CI](.github/workflows/ci.yml) 验证，包含类型检查、构建、测试和打包检查。发布前的版本校验及操作说明见 [AGENTS.md](AGENTS.md)。
 
 ---
 

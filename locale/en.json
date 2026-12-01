@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "Session Status Board",
-    "description": "Groups sessions into three collapsible boards — Needs my decision, Running, and Recent records — so every session's real state fits on one screen."
+    "description": "View sessions by status: needs a decision, running, completed unread, or recently active. Find pending approvals, questions, and sessions that stopped unexpectedly."
   },
   "panel": {
     "title": "Session Status Board",
@@ -12,7 +12,7 @@
     "decision": "Needs my decision",
     "executing": "Running",
     "recent": "Recent records",
-    "decisionHint": "These sessions wait for your call before they can continue",
+    "decisionHint": "These sessions need your input or stopped unexpectedly",
     "executingHint": "The agent is working",
     "recentHint": "Active in the last {hours} hours",
     "empty": "No sessions",

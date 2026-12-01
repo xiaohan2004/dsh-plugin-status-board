@@ -5,8 +5,6 @@
 **A DSH plugin that sorts your sessions into collapsible boards — so you can see at a glance where every session actually stands.**
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
-[![npm version](https://img.shields.io/npm/v/dsh-plugin-status-board.svg)](https://www.npmjs.com/package/dsh-plugin-status-board)
-[![npm downloads](https://img.shields.io/npm/dm/dsh-plugin-status-board.svg)](https://www.npmjs.com/package/dsh-plugin-status-board)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.6-3178c6.svg)](https://www.typescriptlang.org/)
 [![Node](https://img.shields.io/badge/Node-%E2%89%A520-339933.svg)](https://nodejs.org/)
 [![DSH Plugin](https://img.shields.io/badge/DSH-Plugin-247bbf.svg)](https://github.com/deepseek-ai/deepseek-harness)
@@ -19,16 +17,16 @@
 
 ## What it is
 
-`dsh-plugin-status-board` is a Web UI plugin for DeepSeek Harness (DSH). It takes the sessions scattered down the sidebar and re-groups them by **what they actually need from you right now**, across collapsible boards:
+`dsh-plugin-status-board` is a Web UI plugin for DeepSeek Harness (DSH). This fork of [ccclucky/dsh-plugin-status-board](https://github.com/ccclucky/dsh-plugin-status-board) also detects pending interactions and sessions that stopped unexpectedly.
 
 | Board | Rule | The question it answers |
 | :--- | :--- | :--- |
 | **Needs my decision** | The session needs an approval, an answer, or a plan review, or its turn stopped with a failure or interruption | “What must I handle now?” |
 | **Running** | The session is still working or retrying automatically, with nothing pending for you | “What is running in the background?” |
-| **Completed unread** | The turn ended without a pending decision, and DSH still marks it `completionUnread` | “What finished without me seeing the result?” |
+| **Completed unread** | The session would appear under “Recent records” and DSH still marks it `completionUnread` | “What finished without me seeing the result?” |
 | **Recent records** | Everything else that saw activity inside the default 7-day window | “What moved recently?” |
 
-The three classifier boards are **exclusive**: one session lands on exactly one of them. "Completed unread" does not take part in classification — it is a reminder the platform broadcasts in memory (cleared on reload), so it lives as a permanent section lifted out of "Recent records"; rows on the decision/running boards that carry an unread completion get a green dot on their status mark instead of being moved. That is the point of the whole board — the native sidebar sorts by workspace and time, so it cannot tell you *who is waiting on you*; this board sorts by **action priority**.
+Each visible session appears once. “Completed unread” draws from “Recent records” after applying the recent time window and row limit. Sessions under “Needs my decision” or “Running” stay in place and show a green dot when DSH marks them unread.
 
 ## Screenshots
 
@@ -56,7 +54,7 @@ The three classifier boards are **exclusive**: one session lands on exactly one 
   placement from the entry rather than from a fixed corner. The position is remembered; shrinking the
   window or unplugging a monitor only pulls it back into view temporarily. In the upper half of the
   viewport the panel flips to open downward.
-- **Completed unread has its own section** — sessions that finished without being looked at are no longer buried in "Recent records"; the sidebar tree and the floating board both carry a permanent "Completed unread" section, in step with the ring's four segments.
+- **Completed unread has its own section** — the sidebar tree, floating board, and ring button each show “Completed unread” separately.
 - **A completion reminder on rows** — a session with an unopened completion gets a small green dot on the shoulder of its status mark. State and reminder are not exclusive: a row can be on "Needs my decision" *and* carry an unread completion. The state is the platform's own, read through the `useSessionStatus` standard slot prop — nothing is stored locally, so the board can never disagree with the native sidebar's green dot.
 - **The sidebar tree is navigation only** — click a session exactly like the Workspace browser; no approval or answer controls live in the tree.
 - **Status marks carry state, not just colour** — directories are static (a filled amber dot, a blue arc, a grey dot); session rows move only when it matters (a hollow amber ring breathes for decisions, a blue arc pulses for work in flight, history stays still). Nothing rotates; motion switches off under reduced-motion.
@@ -65,10 +63,9 @@ The three classifier boards are **exclusive**: one session lands on exactly one 
   window or unplugging a monitor only pulls it back into view temporarily. In the upper half of the
   viewport the panel flips to open downward.
 - **Inline question card in the floating board** — decision rows expand; `continued` questions submit in place, while `open` questions point at the session's own card.
-- **Three collapsible classifier boards** — `Needs my decision` / `Running` / `Recent records`. Only the archival board starts collapsed, so the two that matter stay open. "Completed unread" stays permanently expanded and takes none of the configuration options.
+- **Remembers collapse choices** — “Needs my decision”, “Running”, and “Recent records” share browser-local collapse preferences between the sidebar and floating panel. “Recent records” starts collapsed by default. “Completed unread” starts expanded in both places, and you can collapse it temporarily.
 - **Correct precedence** — a session waiting on your decision lands on the decision board even while its agent is still running; it never drowns in "Running".
 - **Live updates** — subscribes to the session list and pending interactions that Harness publishes. The board updates when an approval or question settles, without polling or re-scanning session logs.
-- **Remembers your collapse choices** — the sidebar folders and the three classifier board sections share one set of choices, persisted per browser in `localStorage`.
 - **Bilingual** — UI copy and the Plugin Manager's title/description follow the Harness language setting (Chinese / English).
 - **Theme-aware** — every colour comes from Harness theme tokens, so light and dark themes follow automatically.
 - **Keyboard and screen-reader accessible** — each board's title is a real `<h2>` wrapping a disclosure `<button>` (the WAI-ARIA accordion pattern), with `aria-expanded` and an `aria-controls` that always resolves; the label announces the board, the action and the row count. The panel is named via `aria-labelledby`, and DOM ids come from `useId`, so two mounted panels never collide.
@@ -76,46 +73,23 @@ The three classifier boards are **exclusive**: one session lands on exactly one 
 
 ---
 
-## Install
+## Install this fork
 
-### Option 1 — Plugin Manager (recommended)
-
-1. Open the DSH Web UI → **Settings → Plugins**.
-2. Choose **Install bundle** and supply the **absolute path** to this package (local directory install), or the package name once published.
-3. Reload the page. A **Session Status Board** row appears in the sidebar nav list. Clicking it expands 4 status folders; clicking a session opens it. The floating entry opens the full board. Press `Esc`, click outside the panel, or use its × to dismiss.
-
-### Option 2 — CLI, from npm (recommended for scripted setups)
-
-The package is published to npm; the built `lib/` output ships with it, so no clone or build is needed:
+Build with Node.js 24 and the pnpm version pinned in `package.json`. The GitHub repository provides the source. DSH loads the generated Host and Client files from `lib/`.
 
 ```bash
-npm install -g dsh-plugin-status-board        # or: npm i dsh-plugin-status-board
-dsh plugin --profile <profile> add dsh-plugin-status-board
-```
-
-### Option 3 — From a local directory
-
-```bash
-# the directory must already contain the lib/ build output
-dsh plugin --profile <profile> add /absolute/path/to/dsh-plugin-status-board
-```
-
-### Option 4 — From source (required before a Git install)
-
-`lib/` is build output and is not tracked. After cloning, build first, then install:
-
-```bash
-git clone https://github.com/ccclucky/dsh-plugin-status-board.git
+git clone https://github.com/xiaohan2004/dsh-plugin-status-board.git
 cd dsh-plugin-status-board
-pnpm install
-pnpm build      # emits lib/index.js (Host) and lib/client.js (Client)
-pnpm test       # runs the full unit suite
-
-# then hand the built directory to the CLI
-dsh plugin --profile <profile> add .
+pnpm install --frozen-lockfile
+pnpm build
+dsh plugin --profile web add .
 ```
 
-Build output:
+Replace `web` with the profile you use. You can also open the installer under **Settings → Plugins** and enter the absolute path to the built directory. After installation, reload the UI and open **Session Status Board** from the sidebar or the floating button.
+
+Local installation was verified on Windows with DSH `0.2.2-rc.5`. Installing by the package name `dsh-plugin-status-board` from npm fetches the [upstream release](https://www.npmjs.com/package/dsh-plugin-status-board).
+
+The installation uses these build outputs.
 
 ```
 lib/
@@ -143,10 +117,10 @@ Configuration lives on the plugin row in `cordis.patch.yml`, and can also be edi
 
 | Option | Type | Default | Range | Description |
 | :--- | :--- | :--- | :--- | :--- |
-| `recentWindowHours` | number | `168` | 1 – 720 | Width of the "Recent records" window, in hours; the default is 7 days. Sessions older than this are excluded from that board. |
-| `maxRecent` | number | `20` | 1 – 200 | Maximum rows on the "Recent records" board. The overflow is reported at the board's foot as “N older sessions are hidden”. |
+| `recentWindowHours` | number | `168` | 1 – 720 | Time window in hours, shared by “Recent records” and “Completed unread”. Defaults to 7 days. |
+| `maxRecent` | number | `20` | 1 – 200 | Maximum rows across “Recent records” and “Completed unread” combined. “Recent records” shows the overflow count. |
 | `defaultCollapsed` | string | `recent` | `decision` / `executing` / `recent` / `none` / `all` | Which board(s) start collapsed on first load. Once the user toggles a board, their choice wins. |
-| `showEmptyBuckets` | boolean | `true` | `true` / `false` | Whether an empty board still renders its header. `false` hides empty boards entirely. |
+| `showEmptyBuckets` | boolean | `true` | `true` / `false` | Whether to show headers for empty sections in the floating panel when no search filter is active. |
 
 > Out-of-range numbers are **clamped**, wrong types **fall back** to the default. A typo in a hand-edited patch must never blank the whole panel.
 
@@ -183,7 +157,7 @@ Three deliberate trade-offs:
 ## Development
 
 ```bash
-pnpm install
+pnpm install --frozen-lockfile
 pnpm typecheck   # tsc --noEmit, strict + exactOptionalPropertyTypes
 pnpm test        # Vitest
 pnpm build       # clean → declarations → both halves → Client envelope wrap → self-check
@@ -232,14 +206,16 @@ dsh-plugin-status-board/
 | `board.test.ts` | precedence, stable ordering, time window, truncation counts, collapse state |
 | `config.test.ts` | defaults, clamping, wrong-type fallback |
 | `i18n.test.ts` | zh/en key parity, required-key validation, single-pass interpolation, relative time |
-| `session-source.test.ts` | snapshot adaptation, subagent/blank filtering, decision projection, question-payload narrowing, malformed rows |
+| `session-source.test.ts` | snapshot adaptation, subagent and blank-session filtering, ended-turn status and manual continuation, question payloads, malformed rows |
+| `pending-interactions.test.ts` | pending interactions, both snapshot formats, counting each session once, clearing on settlement or disconnect |
+| `turn-attention.test.ts` | failures, interruptions, sign-out, and what happens when a session resumes or is forked |
 | `completion-unread.test.ts` | reading the platform status and tolerating its absence (missing field / unknown session / non-boolean all mean "not unread"), counting boundaries |
 | `store.test.ts` | subscriptions, change detection, collapse persistence, late config must not clobber a click |
 | `panel.test.tsx` | server-rendered: the four board sections (unread lift-out and counting included), collapse, resolvable aria relations, loading/empty/error, theme tokens, card expand/submit |
 | `fab-geometry.test.ts` | position parsing and tolerance, viewport clamping (including a window smaller than the entry), half-screen panel flip and edge avoidance, reset as key deletion rather than writing defaults |
 | `overlay.test.tsx` | floating-entry open/close, Escape and outside-press dismissal, focus in/out, drag-versus-click boundary, position persistence and reset, arrow-key nudging, decision badge, controller semantics |
 | `nav-entry.test.tsx` | row click capture, inline tree portal, navigation-only rows, 56px rail hiding, no-nav fallback, cleanup |
-| `host.test.ts` | GET/HEAD/405 handling, Allow header, effect cleanup, late-mounting webServer |
+| `host.test.ts` | GET/HEAD/405 handling, Allow header, effect cleanup, late-mounting webServer, ended-turn projection registration |
 | `manifest.test.ts` | manifest / patch / locale / icon / MIT LICENSE consistency |
 | `artifacts.test.ts` | built output: real Host exports, Client envelope, external React, inlined dicts, unrewritten styles |
 
@@ -251,13 +227,13 @@ dsh-plugin-status-board/
 The board lists top-level sessions only. Sessions spawned as **subagent children** (`origin: 'subagent'`, or a row carrying a parent id) are already reflected on their parent, and a **blank** session that never exchanged a message has no state to report — its default title is just the workspace name, which reads as a phantom row.
 
 **A session is on "Needs my decision" but it is still running — why?**
-A session waiting on you goes to the decision board first. The board reads pending interactions published by the Session UI, including permissions, blocking questions, and plan reviews. It also reads timed questions from `userQuestions.active`. Each session counts once. Open it to handle the official approval or question card.
+A session waiting on you goes to the decision board first. The board reads pending interactions published by DSH, including permission approvals, blocking questions, plan reviews, and other interaction types DSH publishes through the same interface. It also reads timed questions from `userQuestions.active`. Each session counts once. Open it to handle the pending interaction.
 
 **Where does a run that fails midway go?**
 
 - While DSH is retrying automatically, it stays on “Running”.
 - If a model, tool, or configuration error ends the turn, or DSH records a crash interruption, it goes to “Needs my decision”. Opening the session can clear its unread reminder. The decision stays until a new turn starts.
-- If you stop the run yourself or it ends normally, it appears under “Completed unread” when DSH still marks it unread.
+- If you stop the run yourself or it ends normally, it appears under “Completed unread” when DSH still marks it unread and the session fits in the recent list.
 
 A global sign-in prompt has no session ID. A session that fails or is interrupted because the account signed out goes to “Needs my decision”. If an older Host has no terminal-turn projection, the board can still read the manual-continuation signal published by DSH.
 
@@ -279,46 +255,11 @@ Nothing in the DOM. The styles are a `<style>` element inside the panel componen
 
 ---
 
-## Release process (maintainers)
+## Releases
 
-> When an agent performs the release, read [`AGENTS.md`](AGENTS.md) in the repository root first: it carries the full command sequence, what each gate failure means, and the build invariants that make CI red while a local build stays green.
+Install this fork from source. The repository retains the upstream [npm release workflow](.github/workflows/release.yml), triggered when a GitHub Release is published. Publishing to npm requires permission to publish the shared package name and the repository's `NPM_TOKEN`.
 
-Releases are published by GitHub Actions, never by a local `npm publish`. The one gate is the human act of publishing a Release:
-
-1. Bump the version and update `CHANGELOG.md`; commit, push to `main`, wait for CI.
-2. Tag and push: `git tag -a v0.2.2 -m "..." && git push origin v0.2.2`.
-3. Create a **draft** release with the notes: `gh release create v0.2.2 --draft --title ... --notes-file ...`.
-4. Click **Publish release** when it reads right — `release.yml` takes over and nothing is manual after that.
-
-A draft can still be edited or thrown away, which is the one extra chance "publish on release" buys over "publish on tag push".
-
-Before publishing anything, `release.yml` checks:
-
-| Gate | When it does not hold |
-| :--- | :--- |
-| The tag looks like `v*` and, minus the `v`, equals `package.json` exactly | Fails, saying "the tag is the release; fix the manifest, do not move the tag" |
-| The version is not already on npm | Fails, telling you to bump it (npm forbids republishing a version) |
-| The version carries a pre-release id (`-rc.1` and friends) | Publishes under `--tag next` so `latest` is never polluted |
-| typecheck / build / unit and artefact tests / pack | Any red stops the publish |
-
-It then runs `npm publish --provenance`, authenticated by a repository secret **`NPM_TOKEN`** passed as `NODE_AUTH_TOKEN`. The Sigstore certificate that `--provenance` needs is fetched with the runner's OIDC identity — the `id-token: write` permission. **Both are required and they are not alternatives**: remove `id-token` and publishing still succeeds, it just silently loses the attestation. Afterwards it installs the published version into a throwaway directory that shares nothing with the checkout and `import()`s it — the only step that can catch a packaging mistake such as a missing `files` entry or a bad `exports` map.
-
-> ⚠️ `setup-node` must also set `registry-url`, or `NODE_AUTH_TOKEN` is **silently ignored** and the failure only shows up several steps later as `ENEEDAUTH`.
-
-To prove the whole chain without shipping anything, run **Actions → Release → Run workflow** with the dry-run box ticked (it is the default): every gate and build step runs, publish and the install-back are skipped.
-
-### One-time setup
-
-One repository secret is all it takes (already configured on this repo):
-
-```powershell
-# Read the token from the local .npmrc; piped over stdin so it never appears on
-# a command line where another user could see it.
-$tok = (Select-String -Path .npmrc -Pattern '_authToken=(\S+)').Matches[0].Groups[1].Value
-$tok | gh secret set NPM_TOKEN
-```
-
-Consider replacing the current token with an npm **Automation** token (cannot sign in to the website, cannot change account settings): the one in use can bypass 2FA, which is broader than publishing needs.
+[CI](.github/workflows/ci.yml) checks types, builds the plugin, runs tests, and verifies the package. See [AGENTS.md](AGENTS.md) for version checks and release steps.
 
 ---
 
