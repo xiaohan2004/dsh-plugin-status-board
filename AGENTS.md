@@ -103,6 +103,9 @@ log excerpt instead of looping.
 
 ## Build invariants — do not "clean these up"
 
+- Keep the generated `lib/index.js`, `lib/client.js`, and `lib/types/` in the
+  repository. DSH installs this fork from GitHub without building it. Run
+  `pnpm build` and include the updated files whenever the build output changes.
 - **`tsdown.config.mjs` stays `.mjs`.** tsdown picks its config loader from
   `process.features.typescript`; on a Node without type stripping it falls back
   to `unrun`, an optional peer that is not installed. Renaming it to `.ts` makes

@@ -4,6 +4,13 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+
+- GitHub installs include the built Host and Client entry points so DSH can
+  enable the plugin after installation.
+
 ## [0.5.1] — 2026-11-30
 
 ### Fixed

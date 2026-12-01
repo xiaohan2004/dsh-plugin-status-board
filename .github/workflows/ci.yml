@@ -56,6 +56,14 @@ jobs:
       - name: Build (includes the loader-envelope smoke check)
         run: pnpm build
 
+      - name: Verify checked-in GitHub install files
+        run: |
+          if [ -n "$(git status --porcelain -- lib)" ]; then
+            git status --short -- lib
+            echo "Run pnpm build and commit the updated lib files."
+            exit 1
+          fi
+
       - name: Test
         run: pnpm test
 

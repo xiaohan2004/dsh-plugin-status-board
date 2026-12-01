@@ -68,19 +68,19 @@
 
 ## 安装本 fork
 
-使用 Node.js 24 和 `package.json` 指定的 pnpm 版本构建。DSH 加载的是 `lib/` 下生成的 Host 和 Client 文件，GitHub 仓库提供构建所需的源码。
+在 DSH **设置 → 插件** 的安装入口粘贴以下地址。安装时会读取默认分支，仓库已包含 DSH 所需的构建产物。
 
-```bash
-git clone https://github.com/xiaohan2004/dsh-plugin-status-board.git
-cd dsh-plugin-status-board
-pnpm install --frozen-lockfile
-pnpm build
-dsh plugin --profile web add .
+```text
+git+https://github.com/xiaohan2004/dsh-plugin-status-board.git
 ```
 
-将 `web` 换成实际使用的 profile。也可以在 DSH **设置 → 插件** 中打开安装入口，填入已构建目录的绝对路径。安装后刷新界面，展开侧栏的「会话状态看板」或点击悬浮按钮即可使用。
+```bash
+dsh plugin --profile web add "git+https://github.com/xiaohan2004/dsh-plugin-status-board.git"
+```
 
-本地目录安装已在 Windows 上用 DSH `0.2.2-rc.5` 验证。按包名 `dsh-plugin-status-board` 从 npm 安装，取得的是[上游发布的版本](https://www.npmjs.com/package/dsh-plugin-status-board)。
+将 `web` 换成实际使用的 profile。安装后启用插件，展开侧栏的「会话状态看板」或点击悬浮按钮即可使用。如果之前已从 GitHub 下载过并且启用失败，请先更新到默认分支的最新提交，再启用。
+
+按包名 `dsh-plugin-status-board` 从 npm 安装，会取得[上游发布的版本](https://www.npmjs.com/package/dsh-plugin-status-board)。
 
 安装需要以下构建产物。
 
@@ -149,6 +149,8 @@ lib/
 ---
 
 ## 开发
+
+用 Node.js 24 和 `package.json` 锁定的 pnpm 版本构建。修改会影响构建产物时，运行 `pnpm build`，同时提交更新后的 `lib/` 文件。
 
 ```bash
 pnpm install --frozen-lockfile
@@ -251,7 +253,7 @@ DOM 不残留。样式是面板组件内的 `<style>` 元素，随组件卸载�
 
 ## 发布说明
 
-本 fork 通过源码构建安装。仓库保留了上游的 [npm 发布工作流](.github/workflows/release.yml)，发布 GitHub Release 会触发该工作流。实际发布需要同名 npm 包的发布权限和仓库的 `NPM_TOKEN`。
+本 fork 通过 GitHub 默认分支分发。仓库保留了上游的 [npm 发布工作流](.github/workflows/release.yml)，发布 GitHub Release 会触发该工作流。实际发布需要同名 npm 包的发布权限和仓库的 `NPM_TOKEN`。
 
 日常改动由 [CI](.github/workflows/ci.yml) 验证，包含类型检查、构建、测试和打包检查。发布前的版本校验及操作说明见 [AGENTS.md](AGENTS.md)。
 

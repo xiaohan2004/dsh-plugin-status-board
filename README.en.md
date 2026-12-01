@@ -75,19 +75,19 @@ Each visible session appears once. “Completed unread” draws from “Recent r
 
 ## Install this fork
 
-Build with Node.js 24 and the pnpm version pinned in `package.json`. The GitHub repository provides the source. DSH loads the generated Host and Client files from `lib/`.
+Paste this URL into the installer under **Settings → Plugins**. It installs from the default branch, which includes the files DSH needs to load the plugin.
 
-```bash
-git clone https://github.com/xiaohan2004/dsh-plugin-status-board.git
-cd dsh-plugin-status-board
-pnpm install --frozen-lockfile
-pnpm build
-dsh plugin --profile web add .
+```text
+git+https://github.com/xiaohan2004/dsh-plugin-status-board.git
 ```
 
-Replace `web` with the profile you use. You can also open the installer under **Settings → Plugins** and enter the absolute path to the built directory. After installation, reload the UI and open **Session Status Board** from the sidebar or the floating button.
+```bash
+dsh plugin --profile web add "git+https://github.com/xiaohan2004/dsh-plugin-status-board.git"
+```
 
-Local installation was verified on Windows with DSH `0.2.2-rc.5`. Installing by the package name `dsh-plugin-status-board` from npm fetches the [upstream release](https://www.npmjs.com/package/dsh-plugin-status-board).
+Replace `web` with the profile you use. Once installed, enable the plugin and open **Session Status Board** from the sidebar or the floating button. If an earlier GitHub install failed to enable, update to the latest commit on the default branch before enabling it.
+
+Installing by the package name `dsh-plugin-status-board` from npm fetches the [upstream release](https://www.npmjs.com/package/dsh-plugin-status-board).
 
 The installation uses these build outputs.
 
@@ -155,6 +155,8 @@ Three deliberate trade-offs:
 ---
 
 ## Development
+
+Build with Node.js 24 and the pnpm version pinned in `package.json`. When a change affects the build output, run `pnpm build` and commit the updated `lib/` files.
 
 ```bash
 pnpm install --frozen-lockfile
@@ -257,7 +259,7 @@ Nothing in the DOM. The styles are a `<style>` element inside the panel componen
 
 ## Releases
 
-Install this fork from source. The repository retains the upstream [npm release workflow](.github/workflows/release.yml), triggered when a GitHub Release is published. Publishing to npm requires permission to publish the shared package name and the repository's `NPM_TOKEN`.
+This fork is distributed from the default GitHub branch. The repository retains the upstream [npm release workflow](.github/workflows/release.yml), triggered when a GitHub Release is published. Publishing to npm requires permission to publish the shared package name and the repository's `NPM_TOKEN`.
 
 [CI](.github/workflows/ci.yml) checks types, builds the plugin, runs tests, and verifies the package. See [AGENTS.md](AGENTS.md) for version checks and release steps.
 

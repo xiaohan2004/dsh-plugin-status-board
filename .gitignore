@@ -2,8 +2,11 @@
 node_modules/
 .pnpm-store/
 
-# Build output
-lib/
+# GitHub installs load the checked-in Host, Client, and declarations.
+/lib/*
+!/lib/index.js
+!/lib/client.js
+!/lib/types/
 dist/
 *.tsbuildinfo
 

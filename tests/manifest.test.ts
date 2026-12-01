@@ -176,8 +176,11 @@ describe('LICENSE', () => {
 describe('repository hygiene', () => {
   const ignore = readText('.gitignore')
 
-  it('ignores build output and dependencies', () => {
-    for (const entry of ['node_modules/', 'lib/', 'coverage/']) {
+  it('ignores intermediate build files and allows the GitHub install files', () => {
+    for (const entry of ['node_modules/', '/lib/*', 'coverage/']) {
+      expect(ignore, entry).toContain(entry)
+    }
+    for (const entry of ['!/lib/index.js', '!/lib/client.js', '!/lib/types/']) {
       expect(ignore, entry).toContain(entry)
     }
   })
