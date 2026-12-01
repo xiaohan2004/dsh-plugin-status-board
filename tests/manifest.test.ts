@@ -35,8 +35,9 @@ interface Manifest {
     client: { platform: string; immediately?: boolean; inject: string[] }
   }
   scripts: Record<string, string>
-  peerDependencies: Record<string, string>
-  peerDependenciesMeta?: Record<string, unknown>
+  dependencies: Record<string, string>
+  devDependencies: Record<string, string>
+  peerDependencies?: Record<string, string>
 }
 
 const manifest = readJson<Manifest>('package.json')
@@ -82,11 +83,11 @@ describe('package manifest', () => {
     }
   })
 
-  it('does not mark a hard runtime dependency as an optional peer', () => {
-    // The Client half hard-injects `locale`; declaring the providing package
-    // optional would promise an install that cannot activate.
-    expect(manifest.peerDependencies['@deepseek-ai/dsh-client-locale']).toBeDefined()
-    expect(manifest.peerDependenciesMeta).toBeUndefined()
+  it('uses DSH client injection for host services without npm peer requirements', () => {
+    expect(manifest.peerDependencies).toBeUndefined()
+    for (const provider of manifest.dsh.client.inject) {
+      expect(manifest.dependencies[provider]).toBeUndefined()
+    }
   })
 
   it('declares the type declarations it exports', () => {
@@ -100,8 +101,11 @@ describe('package manifest', () => {
     }
   })
 
-  it('keeps React as a peer dependency, never a bundled copy', () => {
-    expect(manifest.peerDependencies.react).toBeDefined()
+  it('installs React and React DOM only for development and tests', () => {
+    for (const pkg of ['react', 'react-dom']) {
+      expect(manifest.devDependencies[pkg]).toBeDefined()
+      expect(manifest.dependencies[pkg]).toBeUndefined()
+    }
   })
 
   it('declares a prepublish build so a clean checkout cannot publish without lib/', () => {

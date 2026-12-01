@@ -116,10 +116,11 @@ log excerpt instead of looping.
   `process.features.typescript`; on a Node without type stripping it falls back
   to `unrun`, an optional peer that is not installed. Renaming it to `.ts` makes
   CI red while every modern machine stays green.
-- **`pnpm-workspace.yaml` keeps `autoInstallPeers: false`.** pnpm installs peers
-  by default, and these peers are the Harness host's own modules, injected at
-  runtime via `dsh.client.inject`. Letting pnpm install them pulled the entire
-  application tree into the lockfile (measured 1273 → 2418 lines).
+- **Declare Harness Client services in `dsh.client.inject`.** The plugin gets
+  React and React DOM from the browser module loader. Keep them external in
+  the Client build and in `devDependencies` for development and tests.
+  `pnpm-workspace.yaml` keeps `autoInstallPeers: false` to match the Harness
+  profile's pnpm policy.
 - **`release.yml` must not delegate to `ci.yml` via `workflow_call`.** npm's
   trusted-publisher validation reads the *calling* workflow's name, and
   `setup-node` only writes the credential when `registry-url` is set — without
