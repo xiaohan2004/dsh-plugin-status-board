@@ -15,7 +15,7 @@
  * @module dsh-plugin-status-board/client/store
  */
 import { type LocaleId } from '../shared/i18n.ts';
-import { type BoardSnapshot, type BucketId, type CollapseState, type ResolvedStatusBoardConfig, type StatusBoardConfig } from '../shared/types.ts';
+import { type BoardSnapshot, type BucketId, type CollapseState, type ResolvedStatusBoardConfig, type SessionSignal, type StatusBoardConfig } from '../shared/types.ts';
 import { type SessionsFace } from './session-source.ts';
 import type { PendingInteractionsFace } from './pending-interactions.ts';
 /**
@@ -44,6 +44,8 @@ export type BoardStatus = 'loading' | 'ready' | 'error';
 export interface BoardState {
     /** The three boards. */
     readonly board: BoardSnapshot;
+    /** Session signals before any filtering or truncation of the rendered boards. */
+    readonly sessions: readonly SessionSignal[];
     /** Which boards are collapsed right now. */
     readonly collapse: CollapseState;
     /** Configuration in force (Host-published, or defaults). */

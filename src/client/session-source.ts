@@ -36,7 +36,7 @@
  */
 
 import type { ActiveQuestion, QuestionOption, SessionQuestion, SessionSignal } from '../shared/types.ts'
-import { STATUS_BOARD_TURN_ATTENTION } from '../shared/turn-attention.ts'
+import { STATUS_BOARD_TURN_ATTENTION, STATUS_BOARD_TURN_COMPLETION } from '../shared/turn-attention.ts'
 
 /**
  * The `userQuestions` projection face.
@@ -87,6 +87,7 @@ export interface SessionSummaryLike {
 export interface ProjectionValuesLike {
   readonly userQuestions?: UserQuestionsProjectionLike | undefined
   readonly [STATUS_BOARD_TURN_ATTENTION]?: boolean | undefined
+  readonly [STATUS_BOARD_TURN_COMPLETION]?: number | null | undefined
   /** Sequence number of a failed turn eligible for manual continuation, or null. */
   readonly conversationContinuation?: unknown
   readonly inbox?: unknown
@@ -290,6 +291,7 @@ export function collectSessionSignals(
     const questions = questionsOf(projection)
     const running = summary.running === true
     const needsTurnAttention = projection?.values?.[STATUS_BOARD_TURN_ATTENTION] ?? canContinueManually(projection)
+    const completedTurn = projection?.values?.[STATUS_BOARD_TURN_COMPLETION]
     signals.push({
       id: summary.id,
       title: titleOf(summary, summary.id),
@@ -297,6 +299,8 @@ export function collectSessionSignals(
       running,
       awaitingDecision: isAwaitingDecision(projection) || pendingInteractions?.has(summary.id) === true ||
         (!running && needsTurnAttention),
+      ...(completedTurn === null || (typeof completedTurn === 'number' &&
+        Number.isSafeInteger(completedTurn) && completedTurn >= 0) ? { completedTurn } : {}),
       ...(questions.length === 0 ? {} : { questions }),
       lastActivityAt: lastActivityOf(summary),
     })

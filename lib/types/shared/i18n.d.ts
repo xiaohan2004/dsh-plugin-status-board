@@ -17,6 +17,20 @@ export interface LocaleFile {
         readonly title: string;
         readonly description: string;
     };
+    readonly notification: {
+        readonly settings: string;
+        readonly help: string;
+        readonly decision: string;
+        readonly completed: string;
+        readonly sound: string;
+        readonly test: string;
+        readonly testBody: string;
+        readonly sent: string;
+        readonly denied: string;
+        readonly unavailable: string;
+        readonly badge: string;
+        readonly badgeUnavailable: string;
+    };
     readonly panel: {
         readonly title: string;
         /** Short form for the floating panel's bar, which has a count beside it. */
@@ -115,7 +129,7 @@ export interface LocaleFile {
     };
 }
 /** Dotted key paths the UI may translate, e.g. `'bucket.decision'`. */
-export type MessageKey = `bucket.${keyof LocaleFile['bucket']}` | `state.${keyof LocaleFile['state']}` | `summary.${keyof LocaleFile['summary']}` | `time.${keyof LocaleFile['time']}` | `action.${keyof LocaleFile['action']}` | `tree.${keyof LocaleFile['tree']}` | `question.${keyof LocaleFile['question']}` | `detail.${keyof LocaleFile['detail']}` | `a11y.${keyof LocaleFile['a11y']}` | `panel.${keyof LocaleFile['panel']}`;
+export type MessageKey = `notification.${keyof LocaleFile['notification']}` | `bucket.${keyof LocaleFile['bucket']}` | `state.${keyof LocaleFile['state']}` | `summary.${keyof LocaleFile['summary']}` | `time.${keyof LocaleFile['time']}` | `action.${keyof LocaleFile['action']}` | `tree.${keyof LocaleFile['tree']}` | `question.${keyof LocaleFile['question']}` | `detail.${keyof LocaleFile['detail']}` | `a11y.${keyof LocaleFile['a11y']}` | `panel.${keyof LocaleFile['panel']}`;
 /** Parameters substituted into `{name}` placeholders. */
 export type MessageParams = Readonly<Record<string, string | number>>;
 /** Translate one dotted key for the active locale. */

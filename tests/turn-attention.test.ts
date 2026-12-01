@@ -1,6 +1,6 @@
 /** Follow terminal turn events rather than viewing or retry attempts. */
 import { describe, expect, it } from 'vitest'
-import { foldTurnAttention, type TurnAttentionEvent } from '../src/shared/turn-attention.ts'
+import { foldTurnAttention, foldTurnCompletion, type TurnAttentionEvent } from '../src/shared/turn-attention.ts'
 
 describe('foldTurnAttention', () => {
   it('marks a terminal error and keeps it through viewing and ordinary reloads', () => {
@@ -45,5 +45,20 @@ describe('foldTurnAttention', () => {
   it('does not carry a failure into a forked session', () => {
     expect(foldTurnAttention(true, { type: 'session/end-seed', data: { inherited: true } })).toBe(false)
     expect(foldTurnAttention(false, { type: 'turn/end', data: { reason: { kind: 'forked' } } })).toBe(false)
+  })
+})
+
+describe('foldTurnCompletion', () => {
+  it('publishes the committed sequence of each normal ending', () => {
+    expect(foldTurnCompletion(null, { type: 'turn/end', seq: 12, data: { reason: { kind: 'completed' } } })).toBe(12)
+    expect(foldTurnCompletion(12, { type: 'turn/start', seq: 13 })).toBe(12)
+    expect(foldTurnCompletion(12, { type: 'turn/end', seq: 18, data: { reason: { kind: 'completed' } } })).toBe(18)
+  })
+
+  it('does not publish an error, user stop or inherited completion as a success', () => {
+    for (const kind of ['error', 'aborted', 'interrupted']) {
+      expect(foldTurnCompletion(12, { type: 'turn/end', seq: 18, data: { reason: { kind } } })).toBeNull()
+    }
+    expect(foldTurnCompletion(12, { type: 'session/end-seed', data: { inherited: true } })).toBeNull()
   })
 })

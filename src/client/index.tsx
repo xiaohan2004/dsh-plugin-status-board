@@ -32,7 +32,7 @@
  * @module dsh-plugin-status-board/client
  */
 
-import { createElement, type ReactElement } from 'react'
+import { createElement, Fragment, type ReactElement } from 'react'
 import { LOCALE_NAMESPACE, createTranslate } from '../shared/i18n.ts'
 import { createOverlayController, BoardNavEntry, BoardOverlay } from './overlay.tsx'
 import type { UseSessionStatus } from './completion-unread.ts'
@@ -41,6 +41,8 @@ import type { AnswerBatch } from '../shared/types.ts'
 import { createBoardStore, loadPublishedConfig, type BoardStore, type CollapseStorage } from './store.ts'
 import type { SessionListLike } from './session-source.ts'
 import { createPendingInteractionSource, type UiSessionInteractionSources } from './pending-interactions.ts'
+import { NotificationBadge, NotificationSettings } from './NotificationSettings.tsx'
+import { createNotificationPreferences, watchBackgroundNotifications } from './notifications.ts'
 import enFile from '../../locale/en.json'
 import zhFile from '../../locale/zh.json'
 
@@ -182,6 +184,11 @@ export function apply(ctx: ClientContext): void {
     return (sessionId: string) => navigation.openSession(sessionId)
   }
 
+  const preferences = createNotificationPreferences(storage)
+  ctx.effect(() => watchBackgroundNotifications(store, preferences, id => {
+    resolveNavigation()?.(id)
+  }), 'status-board: background notifications')
+
   // ── Slots ─────────────────────────────────────────────────────────────────
   // Two independent entry surfaces:
   //
@@ -260,8 +267,8 @@ export function apply(ctx: ClientContext): void {
     }
   }
 
-  const Overlay = ({ useSessionStatus }: SlotStandardProps): ReactElement | null =>
-    createElement(BoardOverlay, {
+  const Overlay = ({ useSessionStatus }: SlotStandardProps): ReactElement =>
+    createElement(Fragment, null, createElement(BoardOverlay, {
       controller: boardController,
       store,
       resolveNavigation,
@@ -270,7 +277,12 @@ export function apply(ctx: ClientContext): void {
       // The entry's position is a device preference, so it persists beside the
       // collapse state rather than in the plugin config (see docs/adr/0001).
       ...(storage !== undefined ? { positionStorage: storage } : {}),
-    })
+    }), createElement(NotificationBadge, { preferences, store, useSessionStatus }))
+
+  const NotificationConfig = (): ReactElement => createElement(NotificationSettings, { preferences, store })
+  ctx.slots.inject('plugins.bundle.config', () =>
+    ctx.slots.register({ name: 'plugins.bundle.config', key: 'dsh-plugin-status-board' }, NotificationConfig),
+  )
 
   ctx.slots.inject('sidebar.panellist', () =>
     ctx.slots.register({ name: 'sidebar.panellist', id: 'status-board', order: 20, label: navLabel }, NavEntry),

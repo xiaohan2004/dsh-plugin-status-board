@@ -35,7 +35,7 @@
  * @module dsh-plugin-status-board/client/session-source
  */
 import type { ActiveQuestion, SessionSignal } from '../shared/types.ts';
-import { STATUS_BOARD_TURN_ATTENTION } from '../shared/turn-attention.ts';
+import { STATUS_BOARD_TURN_ATTENTION, STATUS_BOARD_TURN_COMPLETION } from '../shared/turn-attention.ts';
 /**
  * The `userQuestions` projection face.
  *
@@ -82,6 +82,7 @@ export interface SessionSummaryLike {
 export interface ProjectionValuesLike {
     readonly userQuestions?: UserQuestionsProjectionLike | undefined;
     readonly [STATUS_BOARD_TURN_ATTENTION]?: boolean | undefined;
+    readonly [STATUS_BOARD_TURN_COMPLETION]?: number | null | undefined;
     /** Sequence number of a failed turn eligible for manual continuation, or null. */
     readonly conversationContinuation?: unknown;
     readonly inbox?: unknown;

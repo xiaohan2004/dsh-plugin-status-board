@@ -19,7 +19,7 @@ import { buildBoard, resolveCollapse, toggleCollapse } from '../shared/board.ts'
 import { isCollapseMode, resolveConfig } from '../shared/config.ts'
 import { STATUS_BOARD_CONFIG_MARKER, STATUS_BOARD_CONFIG_PATH } from '../shared/route.ts'
 import { pickLocale, type LocaleId } from '../shared/i18n.ts'
-import { BUCKET_IDS, type BoardSnapshot, type BucketId, type CollapseState, type ResolvedStatusBoardConfig, type StatusBoardConfig } from '../shared/types.ts'
+import { BUCKET_IDS, type BoardSnapshot, type BucketId, type CollapseState, type ResolvedStatusBoardConfig, type SessionSignal, type StatusBoardConfig } from '../shared/types.ts'
 import { collectSessionSignals, type SessionsFace, type SessionListLike } from './session-source.ts'
 import type { PendingInteractionsFace } from './pending-interactions.ts'
 
@@ -50,6 +50,8 @@ export type BoardStatus = 'loading' | 'ready' | 'error'
 export interface BoardState {
   /** The three boards. */
   readonly board: BoardSnapshot
+  /** Session signals before any filtering or truncation of the rendered boards. */
+  readonly sessions: readonly SessionSignal[]
   /** Which boards are collapsed right now. */
   readonly collapse: CollapseState
   /** Configuration in force (Host-published, or defaults). */
@@ -239,6 +241,7 @@ export function createBoardStore(options: BoardStoreOptions): BoardStore {
     const signals = collectSessionSignals(list, pendingInteractions)
     return {
       board: buildBoard(signals, config, now()),
+      sessions: signals,
       collapse,
       config,
       status: statusOf(list),
@@ -347,6 +350,13 @@ export function createBoardStore(options: BoardStoreOptions): BoardStore {
 function sameState(left: BoardState, right: BoardState): boolean {
   if (left.status !== right.status || left.locale !== right.locale) return false
   if (left.config !== right.config) return false
+  if (left.sessions.length !== right.sessions.length) return false
+  for (const [index, session] of left.sessions.entries()) {
+    const next = right.sessions[index]
+    if (!next || session.id !== next.id || session.title !== next.title ||
+      session.running !== next.running || session.awaitingDecision !== next.awaitingDecision ||
+      session.completedTurn !== next.completedTurn) return false
+  }
   for (const id of BUCKET_IDS) {
     if (left.collapse[id] !== right.collapse[id]) return false
     if (left.board.counts[id] !== right.board.counts[id]) return false

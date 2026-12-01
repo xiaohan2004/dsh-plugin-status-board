@@ -4,6 +4,16 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.6.0] — 2026-12-01
+
+### Added
+
+- System notifications for sessions that need attention or finish successfully
+  while DSH is unfocused or minimized. A successful turn in the selected
+  conversation also notifies, even when DSH clears its unread marker.
+- Device-local notification, sound, and test controls. Supported installed web
+  apps can display the attention count on their icon.
+
 ## [0.5.3] — 2026-12-01
 
 ### Fixed

@@ -19,6 +19,20 @@ export type LocaleId = 'zh' | 'en'
 /** Shape of one locale file. */
 export interface LocaleFile {
   readonly meta: { readonly title: string; readonly description: string }
+  readonly notification: {
+    readonly settings: string
+    readonly help: string
+    readonly decision: string
+    readonly completed: string
+    readonly sound: string
+    readonly test: string
+    readonly testBody: string
+    readonly sent: string
+    readonly denied: string
+    readonly unavailable: string
+    readonly badge: string
+    readonly badgeUnavailable: string
+  }
   readonly panel: {
     readonly title: string
     /** Short form for the floating panel's bar, which has a count beside it. */
@@ -116,6 +130,7 @@ export interface LocaleFile {
 
 /** Dotted key paths the UI may translate, e.g. `'bucket.decision'`. */
 export type MessageKey =
+  | `notification.${keyof LocaleFile['notification']}`
   | `bucket.${keyof LocaleFile['bucket']}`
   | `state.${keyof LocaleFile['state']}`
   | `summary.${keyof LocaleFile['summary']}`

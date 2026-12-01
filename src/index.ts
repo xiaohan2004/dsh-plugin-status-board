@@ -17,7 +17,9 @@
 import Schema from '@deepseek-ai/schemastery'
 import { CONFIG_DEFAULTS, CONFIG_LIMITS, resolveConfig } from './shared/config.ts'
 import { STATUS_BOARD_CONFIG_MARKER, STATUS_BOARD_CONFIG_PATH } from './shared/route.ts'
-import { foldTurnAttention, STATUS_BOARD_TURN_ATTENTION } from './shared/turn-attention.ts'
+import {
+  foldTurnAttention, foldTurnCompletion, STATUS_BOARD_TURN_ATTENTION, STATUS_BOARD_TURN_COMPLETION,
+} from './shared/turn-attention.ts'
 import type { ResolvedStatusBoardConfig, StatusBoardConfig } from './shared/types.ts'
 
 /**
@@ -106,17 +108,39 @@ const turnAttentionDefinition = {
   wire: { viewSchema: turnAttentionSchema, view: (state: boolean) => state },
 }
 
-/** Session projections install a fiber-owned fold over committed events. */
-interface SessionProjectionsFace {
-  register(definition: typeof turnAttentionDefinition): PromiseLike<unknown>
+const turnCompletionSchema = {
+  parse(value: unknown): number | null {
+    if (value === null) return null
+    if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 0) {
+      throw new TypeError('Expected a successful turn end sequence or null')
+    }
+    return value
+  },
 }
 
-function registerTurnAttention(inner: StatusBoardHostContext): void {
+const turnCompletionDefinition = {
+  key: STATUS_BOARD_TURN_COMPLETION,
+  stateVersion: 1,
+  stateSchema: turnCompletionSchema,
+  init: () => null,
+  apply: foldTurnCompletion,
+  wire: { viewSchema: turnCompletionSchema, view: (state: number | null) => state },
+}
+
+/** Session projections install a fiber-owned fold over committed events. */
+interface SessionProjectionsFace {
+  register(definition: typeof turnAttentionDefinition | typeof turnCompletionDefinition): PromiseLike<unknown>
+}
+
+function registerTurnProjections(inner: StatusBoardHostContext): void {
   const projections = inner.get('sessionProjections') as SessionProjectionsFace | undefined
   if (typeof projections?.register !== 'function') return
   inner.effect(async () => {
     await projections.register(turnAttentionDefinition)
   }, 'status-board: turn attention projection')
+  inner.effect(async () => {
+    await projections.register(turnCompletionDefinition)
+  }, 'status-board: turn completion projection')
 }
 
 /** The Cordis context slices this plugin consumes. */
@@ -223,10 +247,10 @@ export function apply(ctx: StatusBoardHostContext, rawConfig?: StatusBoardConfig
   // registers eagerly, which is what the unit tests exercise.
   if (typeof ctx.inject === 'function') {
     ctx.inject(['webServer'], registerRoute)
-    ctx.inject(['sessionProjections'], registerTurnAttention)
+    ctx.inject(['sessionProjections'], registerTurnProjections)
   } else {
     registerRoute(ctx)
-    registerTurnAttention(ctx)
+    registerTurnProjections(ctx)
   }
 
   // One line at activation lets an operator confirm from the log that the

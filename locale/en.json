@@ -3,6 +3,20 @@
     "title": "Session Status Board",
     "description": "View sessions by status: needs a decision, running, completed unread, or recently active. Find pending approvals, questions, and sessions that stopped unexpectedly."
   },
+  "notification": {
+    "settings": "System notifications",
+    "help": "Automatic notifications appear when DSH is unfocused or minimized. Send a test to check permission and sound.",
+    "decision": "Needs my decision",
+    "completed": "Completed unread",
+    "sound": "Sound for {kind}",
+    "test": "Test {kind}",
+    "testBody": "This is a test notification from Session Status Board.",
+    "sent": "Sent a test notification to the system.",
+    "denied": "Notifications are blocked. Check the app or browser notification settings.",
+    "unavailable": "This environment cannot send system notifications.",
+    "badge": "Show the attention count on the app icon",
+    "badgeUnavailable": "This environment does not expose app icon badges."
+  },
   "panel": {
     "title": "Session Status Board",
     "shortTitle": "Sessions",

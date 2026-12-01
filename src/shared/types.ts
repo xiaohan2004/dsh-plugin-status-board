@@ -96,6 +96,8 @@ export interface SessionSignal {
    * Team tasks use a separate lifecycle and stay pending after a ticket ends.
    */
   readonly awaitingDecision: boolean
+  /** Latest successful turn-end sequence. Null means an observed non-completion. */
+  readonly completedTurn?: number | null | undefined
   /**
    * Answerable question calls carried by the Session's `userQuestions`
    * projection, in ask order. Only populated while a human answer is pending;

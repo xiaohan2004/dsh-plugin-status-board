@@ -100,6 +100,15 @@ lib/
 
 ---
 
+## System notifications
+
+Open **Settings → Plugins → Session Status Board → Configuration** in DSH to set notifications and sound independently for “Needs my decision” and “Completed unread,” or send a test for either type. Both types and sounds are enabled by default. Preferences are stored on the current device. In a browser, use a test button to grant notification permission when prompted.
+
+- **Needs my decision** alerts you when a background session starts waiting for approval, an answer, or a plan review, or stops unexpectedly.
+- **Completed unread** alerts you when a turn ends successfully while DSH is in the background. This includes the selected conversation, even when DSH shows no unread dot.
+
+Automatic notifications appear only when DSH is unfocused or minimized. Starting or reloading DSH does not replay old alerts. Clicking an alert opens its session, and the operating system controls whether the window can take focus. The icon count requires an installed web app with app badge support. The current Windows desktop client does not expose a taskbar badge API to plugins.
+
 ## Configuration
 
 Configuration lives on the plugin row in `cordis.patch.yml`, and can also be edited in **Settings → Plugins → this plugin** (the `Config` schema renders the form, with range validation).
@@ -253,7 +262,7 @@ Browser `localStorage` under `dsh-plugin-status-board.collapse.v1`. The sidebar 
 Deliberately. The completion-unread flag is maintained in memory by the platform: it is set when a run finishes and cleared when the session is opened, runs again, or the page reloads (a reload rebuilds the baseline from current running state and never replays past completions). The plugin reads exactly that state — the `useSessionStatus` standard slot prop — and stores nothing of its own. A private read-table would drift from the platform's own green dot, and with two boards side by side the mismatch would be visible at a glance.
 
 **What is left behind after uninstall?**
-Nothing in the DOM. The styles are a `<style>` element inside the panel component, so unmounting removes them; the tree portal, the row click capture and its `MutationObserver` are released in the cleanup function; every slot registration and subscription is owned by a `ctx.effect`. The two `localStorage` preference keys (collapse state, entry position) survive — they are user data, and uninstalling a plugin is not clearing browser storage.
+The styles, sidebar tree, and listeners are removed on unmount. Browser `localStorage` keeps collapse, floating entry position, and system notification preferences.
 
 ---
 

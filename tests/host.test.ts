@@ -7,7 +7,9 @@ import { describe, expect, it } from 'vitest'
 import { apply, Config, createConfigHandler } from '../src/index.ts'
 import { CONFIG_DEFAULTS, resolveConfig } from '../src/shared/config.ts'
 import { STATUS_BOARD_CONFIG_MARKER, STATUS_BOARD_CONFIG_PATH } from '../src/shared/route.ts'
-import { foldTurnAttention, STATUS_BOARD_TURN_ATTENTION } from '../src/shared/turn-attention.ts'
+import {
+  foldTurnAttention, foldTurnCompletion, STATUS_BOARD_TURN_ATTENTION, STATUS_BOARD_TURN_COMPLETION,
+} from '../src/shared/turn-attention.ts'
 import type { RouteRequest, RouteResponse, WebRoute } from '../src/index.ts'
 
 /** A response recorder standing in for the web server's response object. */
@@ -226,7 +228,7 @@ describe('apply', () => {
     expect(routes[0]?.path).toBe(STATUS_BOARD_CONFIG_PATH)
   })
 
-  it('registers a turn-attention projection when the service becomes available', async () => {
+  it('registers the turn projections when the service becomes available', async () => {
     const pending: Promise<unknown>[] = []
     const definitions: unknown[] = []
     apply({
@@ -243,14 +245,17 @@ describe('apply', () => {
       },
     })
     await Promise.all(pending)
-    expect(definitions).toEqual([expect.objectContaining({
-      key: STATUS_BOARD_TURN_ATTENTION,
-      stateVersion: 1,
-      apply: foldTurnAttention,
-      wire: expect.objectContaining({
-        view: expect.any(Function),
-        viewSchema: expect.objectContaining({ parse: expect.any(Function) }),
+    expect(definitions).toEqual([
+      expect.objectContaining({ key: STATUS_BOARD_TURN_ATTENTION, stateVersion: 1, apply: foldTurnAttention }),
+      expect.objectContaining({
+        key: STATUS_BOARD_TURN_COMPLETION,
+        stateVersion: 1,
+        apply: foldTurnCompletion,
+        wire: expect.objectContaining({
+          view: expect.any(Function),
+          viewSchema: expect.objectContaining({ parse: expect.any(Function) }),
+        }),
       }),
-    })])
+    ])
   })
 })
