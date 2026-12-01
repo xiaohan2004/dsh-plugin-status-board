@@ -8,6 +8,12 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **Permission approvals and stopped turns appear on the decision board.**
+  The board follows pending interactions published by DSH. A Host projection
+  also marks terminal errors and abnormal interruptions until the next turn
+  starts. Transient retries stay running, and unread reminders cover ended
+  sessions without a pending decision.
+
 - **Sessions waiting on blocking questions or plan reviews appear on the decision board.**
   The board follows the pending cards published by the Session UI and still reads
   the `userQuestions` projection for timed questions. It picks up cards that were

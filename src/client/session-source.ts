@@ -25,16 +25,18 @@
  * 2. **A parked question is an `ask_user_question` call without its result.**
  *    That is what the logs show for a timed question waiting for an answer.
  *
- * ## The blocking-call gap
+ * ## Human actions surfaced by the runtime
  *
  * The projection's fold only tracks `ask_user_question` calls made under the
  * timed tool schema; calls made under the blocking schema (the shipped
- * presets) and direct plan reviews surface as pending cards in the Session
- * UI. A session counts as awaiting a decision when either signal is present.
+ * presets), direct plan reviews, and approvals surface in the Session UI.
+ * Terminal errors and abnormal interruptions come from the Host turn-attention
+ * projection. DSH's manual-continuation signal is available in older profiles.
  * @module dsh-plugin-status-board/client/session-source
  */
 
 import type { ActiveQuestion, QuestionOption, SessionQuestion, SessionSignal } from '../shared/types.ts'
+import { STATUS_BOARD_TURN_ATTENTION } from '../shared/turn-attention.ts'
 
 /**
  * The `userQuestions` projection face.
@@ -49,11 +51,7 @@ export interface UserQuestionsProjectionLike {
 
 /** One session's projection values (only the slices this plugin reads). */
 export interface ProjectionLike {
-  readonly values?:
-    | {
-        readonly userQuestions?: UserQuestionsProjectionLike | undefined
-      }
-    | undefined
+  readonly values?: ProjectionValuesLike | undefined
 }
 
 /** One session summary as the Client snapshot publishes it. */
@@ -88,6 +86,10 @@ export interface SessionSummaryLike {
 /** The values slice of a session projection snapshot. */
 export interface ProjectionValuesLike {
   readonly userQuestions?: UserQuestionsProjectionLike | undefined
+  readonly [STATUS_BOARD_TURN_ATTENTION]?: boolean | undefined
+  /** Sequence number of a failed turn eligible for manual continuation, or null. */
+  readonly conversationContinuation?: unknown
+  readonly inbox?: unknown
 }
 
 /** The session-list snapshot the Client publishes (`SessionListState`). */
@@ -109,7 +111,7 @@ export interface SessionsFace {
 }
 
 /**
- * Whether the session is blocked on a human answer.
+ * Whether the timed-question projection has a pending human answer.
  *
  * Only `userQuestions.active` counts. A team board's `pending` task must not:
  * those rows are the team's work items, they stay `pending` in the log of a
@@ -130,6 +132,20 @@ function stringOf(value: unknown): string | undefined {
 /** Whether a value is a plain record. */
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+/** The DSH composer offers continuation only before new input takes over. */
+function canContinueManually(projection: ProjectionLike | undefined): boolean {
+  const failure = projection?.values?.conversationContinuation
+  if (typeof failure !== 'number' || !Number.isSafeInteger(failure) || failure < 0) return false
+  const inbox = projection?.values?.inbox
+  if (!isRecord(inbox)) return true
+  const nextTurn = inbox['next-turn']
+  if (Array.isArray(nextTurn) && nextTurn.length > 0) return false
+  const nextStep = inbox['next-step']
+  return !Array.isArray(nextStep) || !nextStep.some(message =>
+    isRecord(message) && isRecord(message.source) && message.source.kind === 'user',
+  )
 }
 
 /** Read the selectable options of one question, dropping malformed entries. */
@@ -222,15 +238,21 @@ function lastActivityOf(summary: SessionSummaryLike): number {
 /**
  * Resolve the projection values for one row.
  *
- * The Host publishes them on the row (`projectionValues`); older compositions
- * expose the resident store through `projectionsBySession`. Reading both keeps
- * the question card working across that shape change without touching the
- * classifier.
+ * Row projections provide the question card. Use the resident store's turn,
+ * continuation and inbox values when it has them, including cleared values.
  */
 function projectionOf(summary: SessionSummaryLike, id: string, list: SessionListLike | undefined): ProjectionLike | undefined {
-  const rowQuestions = summary.projectionValues?.userQuestions
-  if (rowQuestions !== undefined) return { values: { userQuestions: rowQuestions } }
-  return list?.projectionsBySession?.[id]
+  const row = summary.projectionValues
+  const resident = list?.projectionsBySession?.[id]
+  if (row === undefined) return resident
+  if (resident?.values === undefined) return { values: row }
+  return {
+    values: {
+      ...row,
+      ...resident.values,
+      userQuestions: row.userQuestions ?? resident.values.userQuestions,
+    },
+  }
 }
 
 /**
@@ -244,12 +266,12 @@ function projectionOf(summary: SessionSummaryLike, id: string, list: SessionList
  *   report, and their default title (the workspace name) reads as a phantom row.
  *
  * @param list - the snapshot (may be `undefined` before the first publication).
- * @param liveQuestions - sessions with a published question or plan-review card.
+ * @param pendingInteractions - sessions with a published human interaction.
  * @returns one signal per visible top-level session, in snapshot order.
  */
 export function collectSessionSignals(
   list: SessionListLike | undefined,
-  liveQuestions?: ReadonlySet<string> | undefined,
+  pendingInteractions?: ReadonlySet<string> | undefined,
 ): SessionSignal[] {
   const byId = list?.byId
   if (byId === undefined) return []
@@ -266,13 +288,15 @@ export function collectSessionSignals(
 
     const projection = projectionOf(summary, summary.id, list)
     const questions = questionsOf(projection)
-    const livePending = liveQuestions?.has(summary.id) === true
+    const running = summary.running === true
+    const needsTurnAttention = projection?.values?.[STATUS_BOARD_TURN_ATTENTION] ?? canContinueManually(projection)
     signals.push({
       id: summary.id,
       title: titleOf(summary, summary.id),
       workspacePath: typeof summary.cwd === 'string' && summary.cwd.length > 0 ? summary.cwd : undefined,
-      running: summary.running === true,
-      awaitingDecision: isAwaitingDecision(projection) || livePending,
+      running,
+      awaitingDecision: isAwaitingDecision(projection) || pendingInteractions?.has(summary.id) === true ||
+        (!running && needsTurnAttention),
       ...(questions.length === 0 ? {} : { questions }),
       lastActivityAt: lastActivityOf(summary),
     })

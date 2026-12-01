@@ -18,10 +18,8 @@
  *
  * Data comes from the Harness's own session list (`ctx.sessions.list`): the
  * framework already publishes it, so this half subscribes instead of polling.
- * Pending blocking question requests (and plan reviews) never reach that
- * list's projection — its fold only tracks timed calls — so this half also
- * reads published question cards from the Session UI and merges them into the
- * same store.
+ * Live human interactions, including approvals, are also read from the Session
+ * UI and merged into the same store.
  * Configuration comes from the Host half's read-only route; when that route is
  * unreachable the board renders with the documented defaults.
  *
@@ -42,7 +40,7 @@ import type { AnswerQuestion } from './QuestionCard.tsx'
 import type { AnswerBatch } from '../shared/types.ts'
 import { createBoardStore, loadPublishedConfig, type BoardStore, type CollapseStorage } from './store.ts'
 import type { SessionListLike } from './session-source.ts'
-import { createLiveQuestionSource, type UiSessionQuestionSources } from './live-questions.ts'
+import { createPendingInteractionSource, type UiSessionInteractionSources } from './pending-interactions.ts'
 import enFile from '../../locale/en.json'
 import zhFile from '../../locale/zh.json'
 
@@ -164,11 +162,11 @@ export function apply(ctx: ClientContext): void {
 
   // ── Store ─────────────────────────────────────────────────────────────────
   const storage = browserStorage()
-  const liveQuestions = createLiveQuestionSource()
+  const pendingInteractions = createPendingInteractionSource()
   const store: BoardStore = createBoardStore({
     sessions: ctx.sessions,
     locale: ctx.locale,
-    liveQuestions: liveQuestions.face,
+    pendingInteractions: pendingInteractions.face,
     ...(storage !== undefined ? { storage } : {}),
     loadConfig: () => loadPublishedConfig(globalThis.fetch),
   })
@@ -238,13 +236,13 @@ export function apply(ctx: ClientContext): void {
     'status-board: answer service',
   )
 
-  // Follow the cards regardless of when the official question handler mounted.
+  // Follow the Session UI without taking part in its request handlers.
   // The child context releases the subscription when its optional service goes away.
   ctx.inject(
     ['uiSession'],
     uiSessionCtx => {
-      const uiSession = uiSessionCtx.get('uiSession') as UiSessionQuestionSources | undefined
-      uiSessionCtx.effect(() => liveQuestions.connect(uiSession), 'status-board: pending question cards')
+      const uiSession = uiSessionCtx.get('uiSession') as UiSessionInteractionSources | undefined
+      uiSessionCtx.effect(() => pendingInteractions.connect(uiSession), 'status-board: pending interactions')
     },
     'status-board: Session UI',
   )

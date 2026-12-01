@@ -21,7 +21,7 @@ import { STATUS_BOARD_CONFIG_MARKER, STATUS_BOARD_CONFIG_PATH } from '../shared/
 import { pickLocale, type LocaleId } from '../shared/i18n.ts'
 import { BUCKET_IDS, type BoardSnapshot, type BucketId, type CollapseState, type ResolvedStatusBoardConfig, type StatusBoardConfig } from '../shared/types.ts'
 import { collectSessionSignals, type SessionsFace, type SessionListLike } from './session-source.ts'
-import type { LiveQuestionsFace } from './live-questions.ts'
+import type { PendingInteractionsFace } from './pending-interactions.ts'
 
 /**
  * The minimal storage face the store needs (browser `localStorage` subset).
@@ -83,11 +83,9 @@ export interface BoardStoreOptions {
   /** The Harness locale service, when the profile provides one. */
   readonly locale?: LocaleFace | undefined
   /**
-   * Pending question cards, when the composition exposes the Session UI.
-   * These cover blocking questions and direct plan reviews that do not appear
-   * in the `userQuestions` projection.
+   * Published human interactions, when the composition exposes the Session UI.
    */
-  readonly liveQuestions?: LiveQuestionsFace | undefined
+  readonly pendingInteractions?: PendingInteractionsFace | undefined
   /** Browser storage; `undefined` disables persistence. */
   readonly storage?: CollapseStorage | undefined
   /** Clock injection point (tests). */
@@ -237,8 +235,8 @@ export function createBoardStore(options: BoardStoreOptions): BoardStore {
   /** Build the current state from every input. */
   function compute(): BoardState {
     const list = options.sessions?.list?.getSnapshot()
-    const liveQuestions = options.liveQuestions?.getSnapshot()
-    const signals = collectSessionSignals(list, liveQuestions)
+    const pendingInteractions = options.pendingInteractions?.getSnapshot()
+    const signals = collectSessionSignals(list, pendingInteractions)
     return {
       board: buildBoard(signals, config, now()),
       collapse,
@@ -269,9 +267,9 @@ export function createBoardStore(options: BoardStoreOptions): BoardStore {
     disposers.push(sessionList.subscribe(() => recompute()))
   }
 
-  // Keep the board in sync as the Session UI publishes or withdraws cards.
-  if (options.liveQuestions !== undefined) {
-    disposers.push(options.liveQuestions.subscribe(() => recompute()))
+  // Keep the board in sync as the Session UI publishes or withdraws interactions.
+  if (options.pendingInteractions !== undefined) {
+    disposers.push(options.pendingInteractions.subscribe(() => recompute()))
   }
 
   // Locale changes only affect copy, not the board, but the view must re-render.

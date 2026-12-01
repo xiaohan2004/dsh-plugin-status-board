@@ -14,6 +14,7 @@ import {
   questionsOf,
 } from '../src/client/session-source.ts'
 import type { ProjectionLike, SessionListLike, SessionSummaryLike } from '../src/client/session-source.ts'
+import { STATUS_BOARD_TURN_ATTENTION } from '../src/shared/turn-attention.ts'
 
 /** One summary with the fields a test cares about. */
 function summary(overrides: SessionSummaryLike & { id: string }): SessionSummaryLike {
@@ -352,5 +353,74 @@ describe('collectSessionSignals with live pending requests', () => {
       new Set(),
     )
     expect(signals.every(signal => !signal.awaitingDecision)).toBe(true)
+  })
+})
+
+describe('collectSessionSignals with manual continuation', () => {
+  it('uses an eligible failed turn published by DSH and ignores ordinary idle sessions', () => {
+    const signals = collectSessionSignals(list([
+      summary({ id: 'eligible', projectionValues: { conversationContinuation: 0 } }),
+      summary({ id: 'ordinary', projectionValues: { conversationContinuation: null } }),
+      summary({ id: 'malformed', projectionValues: { conversationContinuation: '14' } }),
+      summary({ id: 'working', running: true, projectionValues: { conversationContinuation: 12 } }),
+    ]))
+    expect(signals.filter(signal => signal.awaitingDecision).map(signal => signal.id)).toEqual(['eligible'])
+  })
+
+  it('uses resident continuation data even when the row already carries question data', () => {
+    const signals = collectSessionSignals({
+      byId: {
+        waiting: { id: 'waiting', projectionValues: { userQuestions: { active: [] } } },
+        cleared: { id: 'cleared', projectionValues: { conversationContinuation: 2 } },
+      },
+      projectionsBySession: {
+        waiting: { values: { conversationContinuation: 7 } },
+        cleared: { values: { conversationContinuation: null } },
+      },
+    })
+    expect(signals.filter(signal => signal.awaitingDecision).map(signal => signal.id)).toEqual(['waiting'])
+  })
+
+  it('stops classifying continuation once the user has already queued new input', () => {
+    const signals = collectSessionSignals(list([
+      summary({ id: 'queued', projectionValues: {
+        conversationContinuation: 7,
+        inbox: { 'next-turn': [{}] },
+      } }),
+      summary({ id: 'steered', projectionValues: {
+        conversationContinuation: 7,
+        inbox: { 'next-step': [{ source: { kind: 'user' } }] },
+      } }),
+      summary({ id: 'background-context', projectionValues: {
+        conversationContinuation: 7,
+        inbox: { 'next-turn': [], 'next-step': [{ source: { kind: 'system' } }] },
+      } }),
+    ]))
+    expect(signals.filter(signal => signal.awaitingDecision).map(signal => signal.id)).toEqual(['background-context'])
+  })
+})
+
+describe('collectSessionSignals with terminal turn attention', () => {
+  it('classifies idle failures as decisions and leaves active retries running', () => {
+    const signals = collectSessionSignals(list([
+      summary({ id: 'failed', projectionValues: { [STATUS_BOARD_TURN_ATTENTION]: true } }),
+      summary({ id: 'retrying', running: true, projectionValues: { [STATUS_BOARD_TURN_ATTENTION]: true } }),
+      summary({ id: 'ended', projectionValues: { [STATUS_BOARD_TURN_ATTENTION]: false } }),
+    ]))
+    expect(signals.map(({ id, awaitingDecision, running }) => ({ id, awaitingDecision, running }))).toEqual([
+      { id: 'failed', awaitingDecision: true, running: false },
+      { id: 'retrying', awaitingDecision: false, running: true },
+      { id: 'ended', awaitingDecision: false, running: false },
+    ])
+  })
+
+  it('prefers the live clearing event over a cached failure and fallback retry flag', () => {
+    const signals = collectSessionSignals(list([
+      summary({ id: 'cleared', projectionValues: {
+        [STATUS_BOARD_TURN_ATTENTION]: true,
+        conversationContinuation: 7,
+      } }),
+    ], { cleared: { values: { [STATUS_BOARD_TURN_ATTENTION]: false } } }))
+    expect(signals[0]?.awaitingDecision).toBe(false)
   })
 })

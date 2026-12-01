@@ -193,8 +193,8 @@ describe('createBoardStore', () => {
     store.dispose()
   })
 
-  it('classifies a session with a pending live request as a decision', () => {
-    const sessions = mutableSessions([row('d-live')])
+  it('classifies a live interaction even when the session is running', () => {
+    const sessions = mutableSessions([row('d-live', { running: true })])
     const liveListeners = new Set<() => void>()
     let liveSnapshot: ReadonlySet<string> = new Set()
     const live = {
@@ -204,7 +204,7 @@ describe('createBoardStore', () => {
         return () => liveListeners.delete(listener)
       },
     }
-    const { store } = build({ sessions: sessions.service, liveQuestions: live })
+    const { store } = build({ sessions: sessions.service, pendingInteractions: live })
     expect(store.getSnapshot().board.counts.decision).toBe(0)
 
     liveSnapshot = new Set(['d-live'])
@@ -224,7 +224,7 @@ describe('createBoardStore', () => {
         return () => liveListeners.delete(listener)
       },
     }
-    const { store } = build({ sessions: sessions.service, liveQuestions: live })
+    const { store } = build({ sessions: sessions.service, pendingInteractions: live })
     expect(store.getSnapshot().board.counts.decision).toBe(1)
 
     liveSnapshot = new Set()

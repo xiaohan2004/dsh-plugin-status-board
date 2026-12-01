@@ -23,9 +23,9 @@
 
 | Board | Rule | The question it answers |
 | :--- | :--- | :--- |
-| **Needs my decision** | A timed question is pending in the `userQuestions` projection, or DSH publishes a pending question or plan-review card for the session | “What must I handle now?” |
-| **Running** | The agent is working and needs nothing from you | “What is running in the background?” |
-| **Completed unread** | The platform's own `completionUnread` state: the session finished a run, is not on screen, and has not been opened since | “What finished without me seeing the result?” |
+| **Needs my decision** | The session needs an approval, an answer, or a plan review, or its turn stopped with a failure or interruption | “What must I handle now?” |
+| **Running** | The session is still working or retrying automatically, with nothing pending for you | “What is running in the background?” |
+| **Completed unread** | The turn ended without a pending decision, and DSH still marks it `completionUnread` | “What finished without me seeing the result?” |
 | **Recent records** | Everything else that saw activity inside the default 7-day window | “What moved recently?” |
 
 The three classifier boards are **exclusive**: one session lands on exactly one of them. "Completed unread" does not take part in classification — it is a reminder the platform broadcasts in memory (cleared on reload), so it lives as a permanent section lifted out of "Recent records"; rows on the decision/running boards that carry an unread completion get a green dot on their status mark instead of being moved. That is the point of the whole board — the native sidebar sorts by workspace and time, so it cannot tell you *who is waiting on you*; this board sorts by **action priority**.
@@ -67,7 +67,7 @@ The three classifier boards are **exclusive**: one session lands on exactly one 
 - **Inline question card in the floating board** — decision rows expand; `continued` questions submit in place, while `open` questions point at the session's own card.
 - **Three collapsible classifier boards** — `Needs my decision` / `Running` / `Recent records`. Only the archival board starts collapsed, so the two that matter stay open. "Completed unread" stays permanently expanded and takes none of the configuration options.
 - **Correct precedence** — a session waiting on your decision lands on the decision board even while its agent is still running; it never drowns in "Running".
-- **Live updates** — subscribes to the session list and pending question cards that Harness publishes. Blocking questions and plan reviews appear without polling or re-scanning session logs.
+- **Live updates** — subscribes to the session list and pending interactions that Harness publishes. The board updates when an approval or question settles, without polling or re-scanning session logs.
 - **Remembers your collapse choices** — the sidebar folders and the three classifier board sections share one set of choices, persisted per browser in `localStorage`.
 - **Bilingual** — UI copy and the Plugin Manager's title/description follow the Harness language setting (Chinese / English).
 - **Theme-aware** — every colour comes from Harness theme tokens, so light and dark themes follow automatically.
@@ -160,7 +160,7 @@ Configuration lives on the plugin row in `cordis.patch.yml`, and can also be edi
 │                             │        │                              │
 │ Config schema validate/clamp│───────▶│ GET /status-board/config     │
 │                             │  JSON  │   ↓ on failure: defaults     │
-│ Read-only config route      │        │ session-list snapshot ──┐    │
+│ Turn outcome projection     │───────▶│ session-list snapshot ──┐    │
 └─────────────────────────────┘        │   (Harness publishes it)│    │
                                        │                         ▼    │
                                        │     classify / sort / cap    │
@@ -174,9 +174,9 @@ Configuration lives on the plugin row in `cordis.patch.yml`, and can also be edi
 
 Three deliberate trade-offs:
 
-1. **The board is computed in the Client half.** Harness already pushes the session list to the browser, so the plugin subscribes; classifying client-side gives zero extra requests and zero latency, and keeps the Host half thin.
-2. **The Host half only publishes configuration.** The one thing the browser cannot read is what the operator put in `cordis.patch.yml`, so there is exactly one read-only, uncached JSON route.
-3. **The runtime snapshot shape appears in one file.** `src/client/session-source.ts` is the only adapter; when a Harness release renames a field, that file changes and the classifier, the view and every test keep working.
+1. **The board is computed in the Client half.** It subscribes to the session list and pending interactions published by DSH, without polling.
+2. **The Host publishes configuration and terminal turn status.** A read-only JSON route serves configuration. The terminal status is projected from committed session events and travels with the DSH session list.
+3. **The Client adapts runtime data.** `src/client/session-source.ts` reads the session list and projections. `src/client/pending-interactions.ts` subscribes to pending interactions.
 
 ---
 
@@ -185,7 +185,7 @@ Three deliberate trade-offs:
 ```bash
 pnpm install
 pnpm typecheck   # tsc --noEmit, strict + exactOptionalPropertyTypes
-pnpm test        # vitest, 251 cases
+pnpm test        # Vitest
 pnpm build       # clean → declarations → both halves → Client envelope wrap → self-check
 pnpm verify      # artefact self-check only (run pnpm build first)
 pnpm test:watch  # watch mode
@@ -196,12 +196,13 @@ pnpm test:watch  # watch mode
 ```
 dsh-plugin-status-board/
 ├── src/
-│   ├── index.ts                 # Host half: Config schema + read-only route
+│   ├── index.ts                 # Host half: config route and terminal turn projection
 │   ├── shared/                  # Pure logic shared by both halves (no Harness import)
 │   │   ├── board.ts             #   classify / sort / window / cap / collapse
 │   │   ├── config.ts            #   defaults and clamping
 │   │   ├── i18n.ts              #   dictionaries, interpolation, relative time
 │   │   ├── route.ts             #   cross-process constants
+│   │   ├── turn-attention.ts    #   whether an ended turn needs attention
 │   │   └── types.ts             #   shared type contract
 │   └── client/
 │       ├── index.tsx            # slot registration (sidebar row + floating button + dicts)
@@ -214,10 +215,11 @@ dsh-plugin-status-board/
 │       ├── Panel.tsx            # floating board + decision-row card entry
 │       ├── QuestionCard.tsx     # L2 card (continued submits / open jumps)
 │       ├── store.ts             # external store (useSyncExternalStore)
-│       ├── session-source.ts    # runtime snapshot + userQuestions → classifier/card input
+│       ├── session-source.ts    # session snapshots and projections → board and cards
+│       ├── pending-interactions.ts # subscription to DSH pending interactions
 │       └── styles.ts            # theme-token-driven styles
 ├── locale/{zh,en}.json          # UI copy + Plugin Manager metadata
-├── tests/                       # 251 unit tests
+├── tests/                       # unit tests and build checks
 ├── scripts/                     # clean + Client envelope wrapper
 ├── cordis.patch.yml             # bundle patch (with default config)
 └── tsdown.config.mjs            # two independent builds (plain ESM; see its header)
@@ -249,11 +251,17 @@ dsh-plugin-status-board/
 The board lists top-level sessions only. Sessions spawned as **subagent children** (`origin: 'subagent'`, or a row carrying a parent id) are already reflected on their parent, and a **blank** session that never exchanged a message has no state to report — its default title is just the workspace name, which reads as a phantom row.
 
 **A session is on "Needs my decision" but it is still running — why?**
-A session waiting for an answer goes to the decision board first. The board reads timed questions from `userQuestions.active` and pending question or plan-review cards published by the Session UI. The official card still handles the answer.
+A session waiting on you goes to the decision board first. The board reads pending interactions published by the Session UI, including permissions, blocking questions, and plan reviews. It also reads timed questions from `userQuestions.active`. Each session counts once. Open it to handle the official approval or question card.
 
-When a session has several pending items, the board reads the card DSH currently publishes. Permission approvals do not participate in this classification.
+**Where does a run that fails midway go?**
 
-After a browser reload, a blocking question appears when DSH republishes its card. The projection still covers timed questions.
+- While DSH is retrying automatically, it stays on “Running”.
+- If a model, tool, or configuration error ends the turn, or DSH records a crash interruption, it goes to “Needs my decision”. Opening the session can clear its unread reminder. The decision stays until a new turn starts.
+- If you stop the run yourself or it ends normally, it appears under “Completed unread” when DSH still marks it unread.
+
+A global sign-in prompt has no session ID. A session that fails or is interrupted because the account signed out goes to “Needs my decision”. If an older Host has no terminal-turn projection, the board can still read the manual-continuation signal published by DSH.
+
+After a browser reload, the board reflects a pending card when DSH republishes it.
 
 Team-task `pending` rows deliberately play no part: on disk a task row carries only `id/revision/subject/status` (there is no `ready` field), and a finished ticket keeps its rows `pending` forever. An earlier version keyed on them and pinned sessions that had ended days earlier to the decision board.
 

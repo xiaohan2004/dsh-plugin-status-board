@@ -4,9 +4,8 @@
  * The board itself is rendered entirely by the Client half, because the
  * Harness already streams the session list to the browser (see
  * `references/practices.md`: "the framework drives; the plugin computes").
- * What the Host half owns is the one thing the browser cannot read — the
- * Loader row's validated `config` — plus its publication over a tiny read-only
- * route:
+ * The Host publishes the Loader row's validated `config` over a read-only
+ * route, and folds terminal turn failures into a Session list projection:
  *
  *   GET /status-board/config → { marker, config }
  *
@@ -18,6 +17,7 @@
 import Schema from '@deepseek-ai/schemastery'
 import { CONFIG_DEFAULTS, CONFIG_LIMITS, resolveConfig } from './shared/config.ts'
 import { STATUS_BOARD_CONFIG_MARKER, STATUS_BOARD_CONFIG_PATH } from './shared/route.ts'
+import { foldTurnAttention, STATUS_BOARD_TURN_ATTENTION } from './shared/turn-attention.ts'
 import type { ResolvedStatusBoardConfig, StatusBoardConfig } from './shared/types.ts'
 
 /**
@@ -87,6 +87,36 @@ export interface WebRoute {
 /** The web-server service face (`ctx.webServer`). */
 export interface WebServerFace {
   register(route: WebRoute): () => void
+}
+
+// Session projection schemas validate checkpoint and wire values via parse().
+const turnAttentionSchema = {
+  parse(value: unknown): boolean {
+    if (typeof value !== 'boolean') throw new TypeError('Expected a boolean turn-attention value')
+    return value
+  },
+}
+
+const turnAttentionDefinition = {
+  key: STATUS_BOARD_TURN_ATTENTION,
+  stateVersion: 1,
+  stateSchema: turnAttentionSchema,
+  init: () => false,
+  apply: foldTurnAttention,
+  wire: { viewSchema: turnAttentionSchema, view: (state: boolean) => state },
+}
+
+/** Session projections install a fiber-owned fold over committed events. */
+interface SessionProjectionsFace {
+  register(definition: typeof turnAttentionDefinition): PromiseLike<unknown>
+}
+
+function registerTurnAttention(inner: StatusBoardHostContext): void {
+  const projections = inner.get('sessionProjections') as SessionProjectionsFace | undefined
+  if (typeof projections?.register !== 'function') return
+  inner.effect(async () => {
+    await projections.register(turnAttentionDefinition)
+  }, 'status-board: turn attention projection')
 }
 
 /** The Cordis context slices this plugin consumes. */
@@ -193,8 +223,10 @@ export function apply(ctx: StatusBoardHostContext, rawConfig?: StatusBoardConfig
   // registers eagerly, which is what the unit tests exercise.
   if (typeof ctx.inject === 'function') {
     ctx.inject(['webServer'], registerRoute)
+    ctx.inject(['sessionProjections'], registerTurnAttention)
   } else {
     registerRoute(ctx)
+    registerTurnAttention(ctx)
   }
 
   // One line at activation lets an operator confirm from the log that the

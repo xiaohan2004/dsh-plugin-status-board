@@ -1,14 +1,13 @@
 /**
  * Host half: the config route and the Loader schema.
  *
- * The route is the Host half's whole public surface, so its contract is pinned
- * here: method handling, payload marker, and the resolved values a Client
- * should receive.
+ * Pin the route contract and the registration of the turn-attention projection.
  */
 import { describe, expect, it } from 'vitest'
 import { apply, Config, createConfigHandler } from '../src/index.ts'
 import { CONFIG_DEFAULTS, resolveConfig } from '../src/shared/config.ts'
 import { STATUS_BOARD_CONFIG_MARKER, STATUS_BOARD_CONFIG_PATH } from '../src/shared/route.ts'
+import { foldTurnAttention, STATUS_BOARD_TURN_ATTENTION } from '../src/shared/turn-attention.ts'
 import type { RouteRequest, RouteResponse, WebRoute } from '../src/index.ts'
 
 /** A response recorder standing in for the web server's response object. */
@@ -204,6 +203,7 @@ describe('apply', () => {
       get: () => undefined,
       effect: (callback: () => unknown) => callback(),
       inject: (deps: readonly string[], callback: (ctx: never) => unknown) => {
+        if (deps.includes('sessionProjections')) return
         // The plugin must ask for the service rather than read it once.
         expect(deps).toContain('webServer')
         // Simulate the service arriving later: the callback runs then.
@@ -224,5 +224,33 @@ describe('apply', () => {
     apply(late as never, undefined)
     expect(routes).toHaveLength(1)
     expect(routes[0]?.path).toBe(STATUS_BOARD_CONFIG_PATH)
+  })
+
+  it('registers a turn-attention projection when the service becomes available', async () => {
+    const pending: Promise<unknown>[] = []
+    const definitions: unknown[] = []
+    apply({
+      get: () => undefined,
+      effect: () => {},
+      inject(deps, callback) {
+        if (!deps.includes('sessionProjections')) return
+        callback({
+          get: (name) => name === 'sessionProjections'
+            ? { async register(definition: unknown) { definitions.push(definition) } }
+            : undefined,
+          effect: (fn) => pending.push(Promise.resolve(fn())),
+        })
+      },
+    })
+    await Promise.all(pending)
+    expect(definitions).toEqual([expect.objectContaining({
+      key: STATUS_BOARD_TURN_ATTENTION,
+      stateVersion: 1,
+      apply: foldTurnAttention,
+      wire: expect.objectContaining({
+        view: expect.any(Function),
+        viewSchema: expect.objectContaining({ parse: expect.any(Function) }),
+      }),
+    })])
   })
 })

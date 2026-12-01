@@ -81,27 +81,19 @@ export interface SessionSignal {
   /** Whether the Session's Agent is currently working. */
   readonly running: boolean
   /**
-   * Whether the Session is blocked on a decision only the user can make.
-   *
-   * Two sources merge here:
+   * Whether the Session has a prompt or continuation that needs the user.
    *
    * - the Session's `userQuestions` projection — a parked *timed*
    *   `ask_user_question` entry (plan review included when it went through the
    *   timed tool);
-   * - the Session UI's pending question or plan-review card, including
-   *   blocking calls that do not appear in the projection.
+   * - the Session UI's pending interaction, such as an approval, question,
+   *   or plan review;
+   * - a terminal failure or abnormal interruption on an idle Session.
    *
    * Such a Session outranks `running` — work cannot continue until the user
    * acts.
    *
-   * Two things are deliberately NOT here:
-   *
-   * - A pending *approval*: the Conversation's own approval UI renders it and
-   *   it is not published as a session-list projection, so no field of this
-   *   shape can see it.
-   * - A `pending` team task: measured on disk, a team board keeps its task rows
-   *   `pending` forever after a ticket ends (`ready` is absent from the wire),
-   *   so keying on it pinned finished sessions to the decision board.
+   * Team tasks use a separate lifecycle and stay pending after a ticket ends.
    */
   readonly awaitingDecision: boolean
   /**

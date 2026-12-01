@@ -1,4 +1,4 @@
-/** Follow the Session UI's published question cards without joining the answer waterfall. */
+/** Follow the Session UI's published human interactions without handling answers. */
 
 interface Observable<T> {
   getSnapshot(): T
@@ -10,17 +10,17 @@ interface PendingInteraction {
 }
 
 /** The two read-only snapshot shapes supplied by Harness Client profiles. */
-export interface UiSessionQuestionSources {
+export interface UiSessionInteractionSources {
   readonly sessionStatus?: Observable<ReadonlyMap<string, {
     readonly pendingInteraction?: PendingInteraction | undefined
   }>> | undefined
   readonly pendingInteractions?: Observable<ReadonlyMap<string, PendingInteraction>> | undefined
 }
 
-export type LiveQuestionsFace = Observable<ReadonlySet<string>>
+export type PendingInteractionsFace = Observable<ReadonlySet<string>>
 
-/** Adapt the optional UI Session service to the board's question input. */
-export function createLiveQuestionSource() {
+/** Adapt the optional UI Session service to the board's decision input. */
+export function createPendingInteractionSource() {
   const empty: ReadonlySet<string> = new Set()
   const listeners = new Set<() => void>()
   let snapshot = empty
@@ -33,12 +33,12 @@ export function createLiveQuestionSource() {
 
   function follow<T>(source: Observable<ReadonlyMap<string, T>>, kindOf: (value: T) => string | undefined) {
     const refresh = () => {
-      const questions = new Set<string>()
+      const pending = new Set<string>()
       for (const [id, value] of source.getSnapshot()) {
         const kind = kindOf(value)
-        if (kind === 'question' || kind === 'plan-review') questions.add(id)
+        if (typeof kind === 'string' && kind.length > 0) pending.add(id)
       }
-      publish(questions)
+      publish(pending)
     }
     const unsubscribe = source.subscribe(refresh)
     refresh()
@@ -48,7 +48,7 @@ export function createLiveQuestionSource() {
     }
   }
 
-  const face: LiveQuestionsFace = {
+  const face: PendingInteractionsFace = {
     getSnapshot: () => snapshot,
     subscribe(listener) {
       listeners.add(listener)
@@ -58,7 +58,7 @@ export function createLiveQuestionSource() {
 
   return {
     face,
-    connect(uiSession: UiSessionQuestionSources | undefined): (() => void) | undefined {
+    connect(uiSession: UiSessionInteractionSources | undefined): (() => void) | undefined {
       if (uiSession?.pendingInteractions !== undefined) {
         return follow(uiSession.pendingInteractions, interaction => interaction.kind)
       }
