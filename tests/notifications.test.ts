@@ -76,6 +76,22 @@ describe('background notifications', () => {
     f.stop()
   })
 
+  it('notifies when the first successful end is published without a running snapshot', () => {
+    const f = fixture({ running: false, projectionValues: { [STATUS_BOARD_TURN_COMPLETION]: null } }, false)
+    f.publish({ projectionValues: { [STATUS_BOARD_TURN_COMPLETION]: 12 } })
+    expect(f.show).toHaveBeenCalledExactlyOnceWith('Completed unread', expect.anything())
+    f.stop()
+  })
+
+  it('treats the first completion of an idle row without a projection as historical data', () => {
+    const f = fixture({ running: false }, false)
+    f.publish({ projectionValues: { [STATUS_BOARD_TURN_COMPLETION]: 5 } })
+    expect(f.show).not.toHaveBeenCalled()
+    f.publish({ projectionValues: { [STATUS_BOARD_TURN_COMPLETION]: 12 } })
+    expect(f.show).toHaveBeenCalledExactlyOnceWith('Completed unread', expect.anything())
+    f.stop()
+  })
+
   it('keeps foreground changes quiet and does not replay them on blur', () => {
     const f = fixture()
     f.publish({ running: false, projectionValues: { [STATUS_BOARD_TURN_COMPLETION]: 12 } })

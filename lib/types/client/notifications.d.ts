@@ -27,6 +27,7 @@ interface Notice {
 /** One notice per new decision episode or committed successful turn. */
 export declare function createNoticeTracker(): (sessions: readonly SessionSignal[] | undefined) => readonly Notice[];
 export declare function isDshInBackground(): boolean;
+export declare function getNotificationPermission(): NotificationPermission | 'unavailable';
 export declare function canShowNotification(): boolean;
 export declare function showNotification(title: string, options: NotificationOptions, open?: () => void): boolean;
 export declare function watchBackgroundNotifications(store: BoardStore, preferences: NotificationPreferences, openSession: (id: string) => void): () => void;

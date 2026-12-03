@@ -20,6 +20,8 @@ export interface LocaleFile {
     readonly notification: {
         readonly settings: string;
         readonly help: string;
+        readonly permissionRequired: string;
+        readonly enable: string;
         readonly decision: string;
         readonly completed: string;
         readonly decisionDescription: string;

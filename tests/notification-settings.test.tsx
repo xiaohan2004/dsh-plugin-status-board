@@ -1,8 +1,12 @@
-import { createElement, type ComponentType } from 'react'
+// @vitest-environment jsdom
+import { act, createElement, type ComponentType } from 'react'
+import { createRoot } from 'react-dom/client'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import { apply, type ClientContext } from '../src/client/index.tsx'
-import type { NotificationControls } from '../src/client/NotificationSettings.tsx'
+import { NotificationSettings, type NotificationControls } from '../src/client/NotificationSettings.tsx'
+import { createNotificationPreferences } from '../src/client/notifications.ts'
+import { createBoardStore } from '../src/client/store.ts'
 
 it('places the settings section after the built-in tabs and reuses DSH controls in both views', () => {
   let config: ComponentType | undefined
@@ -58,5 +62,47 @@ it('places the settings section after the built-in tabs and reuses DSH controls 
     }
   } finally {
     for (const dispose of disposers.reverse()) dispose()
+  }
+})
+
+it('shows missing permission and lets the user grant it without sending a test', async () => {
+  const show = vi.fn()
+  class FakeNotification {
+    static permission: NotificationPermission = 'default'
+    static requestPermission = vi.fn(async () => {
+      FakeNotification.permission = 'granted'
+      return FakeNotification.permission
+    })
+    constructor(title: string) {
+      show(title)
+    }
+  }
+  vi.stubGlobal('Notification', FakeNotification)
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  const store = createBoardStore({ loadConfig: async () => undefined })
+  const container = document.createElement('div')
+  const root = createRoot(container)
+  try {
+    act(() => {
+      root.render(<NotificationSettings preferences={createNotificationPreferences()} store={store} />)
+    })
+    const allow = container.querySelector<HTMLButtonElement>('[aria-label="Allow system notifications"]')
+    expect(allow).not.toBeNull()
+    expect(container.textContent).toContain('Automatic alerts require notification permission.')
+    expect(FakeNotification.requestPermission).not.toHaveBeenCalled()
+    await act(async () => { allow?.click() })
+    expect(FakeNotification.requestPermission).toHaveBeenCalledOnce()
+    expect(container.textContent).not.toContain('Automatic alerts require notification permission.')
+    expect(show).not.toHaveBeenCalled()
+
+    FakeNotification.permission = 'denied'
+    act(() => { window.dispatchEvent(new Event('focus')) })
+    expect(container.textContent).toContain('Notifications are blocked.')
+    const test = container.querySelector<HTMLButtonElement>('[aria-label="Test Completed unread"]')
+    expect(test?.disabled).toBe(true)
+  } finally {
+    act(() => root.unmount())
+    store.dispose()
+    vi.unstubAllGlobals()
   }
 })

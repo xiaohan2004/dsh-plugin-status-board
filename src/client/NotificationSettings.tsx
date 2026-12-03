@@ -2,7 +2,8 @@ import { useEffect, useId, useRef, useState, useSyncExternalStore, type Componen
 import { createTranslate } from '../shared/i18n.ts'
 import { isCompletionUnread, useSessionStatusMap, type UseSessionStatus } from './completion-unread.ts'
 import {
-  showNotification, supportsAppBadge, writeAppBadge, type NoticeKind, type NotificationPreferences,
+  getNotificationPermission, showNotification, supportsAppBadge, writeAppBadge,
+  type NoticeKind, type NotificationPreferences,
 } from './notifications.ts'
 import type { BoardStore } from './store.ts'
 
@@ -163,25 +164,32 @@ export function NotificationSettings({ preferences, store, controls, standalone 
   const { locale } = useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot)
   const t = createTranslate(locale)
   const titleId = useId()
-  const [result, setResult] = useState<{ kind: NoticeKind; status: 'sent' | 'denied' | 'unavailable' }>()
-  const [testing, setTesting] = useState<NoticeKind | undefined>()
-  const supported = typeof Notification !== 'undefined'
+  const [permission, setPermission] = useState(getNotificationPermission)
+  const [result, setResult] = useState<{ kind?: NoticeKind; status: 'sent' | 'unavailable' }>()
+  const [action, setAction] = useState<NoticeKind | 'enable'>()
   const badgeSupported = supportsAppBadge()
   const Switch = controls?.Switch ?? FallbackSwitch
   const Button = controls?.Button ?? FallbackButton
 
-  async function test(kind: NoticeKind): Promise<void> {
-    if (typeof Notification === 'undefined') return
-    setTesting(kind)
+  useEffect(() => {
+    const refreshPermission = () => setPermission(getNotificationPermission())
+    window.addEventListener('focus', refreshPermission)
+    document.addEventListener('visibilitychange', refreshPermission)
+    return () => {
+      window.removeEventListener('focus', refreshPermission)
+      document.removeEventListener('visibilitychange', refreshPermission)
+    }
+  }, [])
+
+  async function handleNotificationAction(kind?: NoticeKind): Promise<void> {
+    const current = getNotificationPermission()
+    if (current === 'unavailable') return
+    setAction(kind ?? 'enable')
     setResult(undefined)
     try {
-      const permission = Notification.permission === 'default'
-        ? await Notification.requestPermission()
-        : Notification.permission
-      if (permission !== 'granted') {
-        setResult({ kind, status: 'denied' })
-        return
-      }
+      const updated = current === 'default' ? await Notification.requestPermission() : current
+      setPermission(updated)
+      if (kind === undefined || updated !== 'granted') return
       const sound = kind === 'decision' ? settings.decisionSound : settings.completedSound
       const triggered = showNotification(t(`notification.${kind}`), {
         body: t('notification.testBody'),
@@ -189,9 +197,9 @@ export function NotificationSettings({ preferences, store, controls, standalone 
       })
       setResult({ kind, status: triggered ? 'sent' : 'unavailable' })
     } catch {
-      setResult({ kind, status: 'unavailable' })
+      setResult({ ...(kind === undefined ? {} : { kind }), status: 'unavailable' })
     } finally {
-      setTesting(undefined)
+      setAction(undefined)
     }
   }
 
@@ -203,7 +211,23 @@ export function NotificationSettings({ preferences, store, controls, standalone 
           {t(standalone ? 'panel.title' : 'notification.settings')}
         </h2>
         <p className="status-board-notifications__hint">{t('notification.help')}</p>
-        {!supported && <p className="status-board-notifications__hint">{t('notification.unavailable')}</p>}
+        {permission === 'default' && (
+          <div className="status-board-notifications__row">
+            <p className="status-board-notifications__hint" role="status">{t('notification.permissionRequired')}</p>
+            <Button
+              aria-label={t('notification.enable')} size="sm" variant="ghost" disabled={action !== undefined}
+              onClick={() => { void handleNotificationAction() }}
+            >
+              {t('notification.enable')}
+            </Button>
+          </div>
+        )}
+        {(permission === 'denied' || permission === 'unavailable') && (
+          <p className="status-board-notifications__hint" role="status">{t(`notification.${permission}`)}</p>
+        )}
+        {result?.kind === undefined && result?.status === 'unavailable' && (
+          <p className="status-board-notifications__hint" role="status">{t('notification.unavailable')}</p>
+        )}
       </header>
       {KINDS.map(kind => {
         const sound = kind === 'decision' ? 'decisionSound' : 'completedSound'
@@ -230,9 +254,10 @@ export function NotificationSettings({ preferences, store, controls, standalone 
               </div>
               <Button
                 aria-label={t('notification.test', { kind: label })} size="sm" variant="ghost"
-                disabled={!supported || testing !== undefined} onClick={() => { void test(kind) }}
+                disabled={permission === 'denied' || permission === 'unavailable' || action !== undefined}
+                onClick={() => { void handleNotificationAction(kind) }}
               >
-                {t(testing === kind ? 'notification.testing' : 'notification.sendTest')}
+                {t(action === kind ? 'notification.testing' : 'notification.sendTest')}
               </Button>
             </div>
             {result?.kind === kind && (

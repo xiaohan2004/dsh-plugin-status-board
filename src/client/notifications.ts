@@ -66,7 +66,7 @@ interface Notice {
 
 interface SeenSession {
   readonly awaitingDecision: boolean
-  readonly observedTurn: boolean
+  readonly hasCompletionBaseline: boolean
   readonly completionSeq: number | undefined
 }
 
@@ -87,13 +87,16 @@ export function createNoticeTracker() {
       if (previous !== undefined) {
         if (session.awaitingDecision && last?.awaitingDecision !== true) {
           notices.push({ kind: 'decision', session })
-        } else if (!session.awaitingDecision && last?.observedTurn && newCompletion) {
+        } else if (!session.awaitingDecision && last?.hasCompletionBaseline && newCompletion) {
           notices.push({ kind: 'completed', session })
         }
       }
       next.set(session.id, {
         awaitingDecision: session.awaitingDecision,
-        observedTurn: last?.observedTurn === true || session.running || sequence !== undefined,
+        // A published null is a known empty baseline. DSH can publish the
+        // first successful end without a separate running snapshot.
+        hasCompletionBaseline: last?.hasCompletionBaseline === true || session.running ||
+          session.completedTurn !== undefined,
         // A stale row or a cleared projection must not replay an older completion.
         completionSeq: newCompletion ? sequence : last?.completionSeq,
       })
@@ -107,8 +110,12 @@ export function isDshInBackground(): boolean {
   return typeof document !== 'undefined' && (document.visibilityState === 'hidden' || !document.hasFocus())
 }
 
+export function getNotificationPermission(): NotificationPermission | 'unavailable' {
+  return typeof Notification === 'undefined' ? 'unavailable' : Notification.permission
+}
+
 export function canShowNotification(): boolean {
-  return typeof Notification !== 'undefined' && Notification.permission === 'granted'
+  return getNotificationPermission() === 'granted'
 }
 
 export function showNotification(title: string, options: NotificationOptions, open?: () => void): boolean {
