@@ -1,8 +1,14 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { createNotificationPreferences, watchSessionNotifications } from '../src/client/notifications.ts'
+import {
+  createNotificationPreferences,
+  isDesktopApp,
+  requestDesktopFocus,
+  watchSessionNotifications,
+} from '../src/client/notifications.ts'
 import { createPendingInteractionSource } from '../src/client/pending-interactions.ts'
 import { createBoardStore } from '../src/client/store.ts'
 import type { SessionListLike, SessionSummaryLike } from '../src/client/session-source.ts'
+import { STATUS_BOARD_FOCUS_PATH } from '../src/shared/route.ts'
 import { STATUS_BOARD_TURN_ATTENTION, STATUS_BOARD_TURN_COMPLETION } from '../src/shared/turn-attention.ts'
 
 afterEach(() => {
@@ -37,6 +43,7 @@ function fixture(initial?: Partial<SessionSummaryLike>, focused = true, location
   const show = vi.fn()
   const focus = vi.fn()
   const open = vi.fn()
+  const raise = vi.fn()
   const doc = { visibilityState: 'visible', hasFocus: () => focused }
   let last: FakeNotification | undefined
   class FakeNotification {
@@ -51,9 +58,9 @@ function fixture(initial?: Partial<SessionSummaryLike>, focused = true, location
   vi.stubGlobal('document', doc)
   vi.stubGlobal('window', { focus, location })
   vi.stubGlobal('Notification', FakeNotification)
-  const stop = watchSessionNotifications(state, preferences, open)
+  const stop = watchSessionNotifications(state, preferences, open, undefined, raise)
   return {
-    doc, show, focus, open, preferences,
+    doc, show, focus, open, raise, preferences,
     stop() { stop(); disconnect?.(); state.dispose() },
     last: () => last,
     publish(changes: Partial<SessionSummaryLike>, nextOther = other) {
@@ -89,7 +96,9 @@ describe('session notifications', () => {
     })
     f.last()?.onclick?.()
     expect(f.focus).toHaveBeenCalledOnce()
+    expect(f.raise).toHaveBeenCalledOnce()
     expect(f.open).toHaveBeenCalledExactlyOnceWith('visible-session')
+    expect(f.raise.mock.invocationCallOrder[0]).toBeLessThan(f.open.mock.invocationCallOrder[0] ?? Number.POSITIVE_INFINITY)
     f.stop()
   })
 
@@ -254,5 +263,43 @@ describe('session notifications', () => {
     f.publish(failure)
     expect(f.show).toHaveBeenCalledTimes(2)
     f.stop()
+  })
+})
+
+describe('desktop window focus', () => {
+  const desktop = { protocol: 'dsh-app:' } as Pick<Location, 'protocol'>
+  const web = { protocol: 'https:' } as Pick<Location, 'protocol'>
+
+  it('only treats the dsh-app origin as the desktop shell', () => {
+    expect(isDesktopApp(desktop)).toBe(true)
+    expect(isDesktopApp(web)).toBe(false)
+    expect(isDesktopApp(undefined)).toBe(false)
+  })
+
+  it('posts a JSON focus request from the desktop page', async () => {
+    const fetchImpl = vi.fn(async () => new Response('{}', { status: 202 }))
+    requestDesktopFocus(fetchImpl as unknown as typeof fetch, desktop)
+    expect(fetchImpl).toHaveBeenCalledExactlyOnceWith(STATUS_BOARD_FOCUS_PATH, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      credentials: 'same-origin',
+    })
+    await Promise.resolve()
+  })
+
+  it('never asks the Host to raise a window from a web page', () => {
+    const fetchImpl = vi.fn()
+    requestDesktopFocus(fetchImpl as unknown as typeof fetch, web)
+    requestDesktopFocus(fetchImpl as unknown as typeof fetch, undefined)
+    requestDesktopFocus(undefined, desktop)
+    expect(fetchImpl).not.toHaveBeenCalled()
+  })
+
+  it('swallows a failed or unavailable request', async () => {
+    const rejected = vi.fn(async () => { throw new Error('offline') })
+    expect(() => requestDesktopFocus(rejected as unknown as typeof fetch, desktop)).not.toThrow()
+    await Promise.resolve()
+    const throwing = vi.fn(() => { throw new Error('no fetch') })
+    expect(() => requestDesktopFocus(throwing as unknown as typeof fetch, desktop)).not.toThrow()
   })
 })

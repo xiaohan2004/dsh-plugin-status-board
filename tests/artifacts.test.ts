@@ -39,7 +39,11 @@ describe('built artifacts', () => {
   })
 
   it('keeps the Host entry free of browser globals', () => {
-    const host = readFileSync(hostPath, 'utf8')
+    // Comments explain the constraint and may quote the browser API they avoid;
+    // only executable text matters here.
+    const stripComments = (source: string): string =>
+      source.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:])\/\/.*$/gm, '$1')
+    const host = stripComments(readFileSync(hostPath, 'utf8'))
     expect(host).not.toContain('window.')
     expect(host).not.toContain('document.')
   })

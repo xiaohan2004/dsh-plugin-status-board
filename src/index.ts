@@ -16,7 +16,13 @@
 
 import Schema from '@deepseek-ai/schemastery'
 import { CONFIG_DEFAULTS, CONFIG_LIMITS, resolveConfig } from './shared/config.ts'
-import { STATUS_BOARD_CONFIG_MARKER, STATUS_BOARD_CONFIG_PATH } from './shared/route.ts'
+import {
+  STATUS_BOARD_CONFIG_MARKER,
+  STATUS_BOARD_CONFIG_PATH,
+  STATUS_BOARD_FOCUS_MARKER,
+  STATUS_BOARD_FOCUS_PATH,
+} from './shared/route.ts'
+import { createDesktopFocus, type DesktopFocus } from './window-focus.ts'
 import {
   foldTurnAttention, foldTurnCompletion, STATUS_BOARD_TURN_ATTENTION, STATUS_BOARD_TURN_COMPLETION,
 } from './shared/turn-attention.ts'
@@ -188,6 +194,58 @@ function writeJson(
 /** Methods this route answers. */
 const ALLOWED_METHODS = 'GET, HEAD'
 
+/** Methods the focus route answers. */
+const FOCUS_ALLOWED_METHODS = 'POST'
+
+/** Read one request header without assuming the server's casing. */
+function headerValue(request: RouteRequest, name: string): string | undefined {
+  const headers = request.headers
+  if (headers === undefined) return undefined
+  const wanted = name.toLowerCase()
+  for (const [key, value] of Object.entries(headers)) {
+    if (key.toLowerCase() !== wanted) continue
+    return typeof value === 'string' ? value : value?.[0]
+  }
+  return undefined
+}
+
+/** Whether the request declares a JSON entity, which a form post cannot forge. */
+function isJsonRequest(request: RouteRequest): boolean {
+  const contentType = headerValue(request, 'content-type')
+  if (contentType === undefined) return false
+  return contentType.split(';', 1)[0]?.trim().toLowerCase() === 'application/json'
+}
+
+/**
+ * Build the focus route handler.
+ *
+ * The Client half calls this only from a `dsh-app:` page after a notification
+ * click. It is deliberately not a control surface: the only effect is raising
+ * the Desktop window, so a repeated or unexpected call is harmless.
+ *
+ * `POST` without a JSON content type is refused: a cross-site form or
+ * `no-cors` post cannot use `application/json`, and a cross-origin JSON post
+ * would need a preflight this handler never approves.
+ *
+ * @param raise - launches the Windows helper; returns whether one started.
+ */
+export function createFocusHandler(
+  raise: () => boolean,
+): (request: RouteRequest, response: RouteResponse) => void {
+  return (request, response) => {
+    const method = (request.method ?? 'GET').toUpperCase()
+    if (method !== 'POST') {
+      writeJson(response, 405, { marker: STATUS_BOARD_FOCUS_MARKER, error: 'method-not-allowed' }, { allow: FOCUS_ALLOWED_METHODS })
+      return
+    }
+    if (!isJsonRequest(request)) {
+      writeJson(response, 415, { marker: STATUS_BOARD_FOCUS_MARKER, error: 'unsupported-media-type' })
+      return
+    }
+    writeJson(response, 202, { marker: STATUS_BOARD_FOCUS_MARKER, raised: raise() })
+  }
+}
+
 /**
  * Build the config route handler.
  *
@@ -215,15 +273,30 @@ export function createConfigHandler(
   }
 }
 
+/** Optional collaborators, so a test can observe the focus route without a process. */
+export interface StatusBoardHostOptions {
+  /** Desktop-window raiser; defaults to the Windows helper. */
+  readonly focus?: DesktopFocus
+}
+
 /**
  * Activate the Host half.
  *
  * @param ctx - the Host context.
  * @param rawConfig - the Loader row's `config` (validated by {@link Config}
  *   before this runs, then re-clamped by the shared resolver).
+ * @param options - test seams; the Loader passes none.
  */
-export function apply(ctx: StatusBoardHostContext, rawConfig?: StatusBoardConfig): void {
+export function apply(
+  ctx: StatusBoardHostContext,
+  rawConfig?: StatusBoardConfig,
+  options: StatusBoardHostOptions = {},
+): void {
   const config = resolveConfig(rawConfig)
+
+  // Created once per activation: the notification click runs `raise()` through
+  // the route below, and the throttle lives with it.
+  const focus = options.focus ?? createDesktopFocus()
 
   /** Register the read-only route on whatever web server is current. */
   const registerRoute = (inner: StatusBoardHostContext): void => {
@@ -237,6 +310,15 @@ export function apply(ctx: StatusBoardHostContext, rawConfig?: StatusBoardConfig
           handler: createConfigHandler(config),
         }),
       'status-board: config route',
+    )
+    inner.effect(
+      () =>
+        webServer.register({
+          kind: 'exact',
+          path: STATUS_BOARD_FOCUS_PATH,
+          handler: createFocusHandler(() => focus.raise()),
+        }),
+      'status-board: window focus route',
     )
   }
 

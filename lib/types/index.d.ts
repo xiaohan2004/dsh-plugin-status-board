@@ -14,6 +14,7 @@
  * @module dsh-plugin-status-board
  */
 import Schema from '@deepseek-ai/schemastery';
+import { type DesktopFocus } from './window-focus.ts';
 import type { ResolvedStatusBoardConfig, StatusBoardConfig } from './shared/types.ts';
 /**
  * Loader row schema.
@@ -70,6 +71,20 @@ export interface StatusBoardHostContext {
     } | undefined;
 }
 /**
+ * Build the focus route handler.
+ *
+ * The Client half calls this only from a `dsh-app:` page after a notification
+ * click. It is deliberately not a control surface: the only effect is raising
+ * the Desktop window, so a repeated or unexpected call is harmless.
+ *
+ * `POST` without a JSON content type is refused: a cross-site form or
+ * `no-cors` post cannot use `application/json`, and a cross-origin JSON post
+ * would need a preflight this handler never approves.
+ *
+ * @param raise - launches the Windows helper; returns whether one started.
+ */
+export declare function createFocusHandler(raise: () => boolean): (request: RouteRequest, response: RouteResponse) => void;
+/**
  * Build the config route handler.
  *
  * Only `GET` and `HEAD` are answered. Every other method gets `405` with the
@@ -79,12 +94,18 @@ export interface StatusBoardHostContext {
  * @param config - the resolved configuration to publish.
  */
 export declare function createConfigHandler(config: ResolvedStatusBoardConfig): (request: RouteRequest, response: RouteResponse) => void;
+/** Optional collaborators, so a test can observe the focus route without a process. */
+export interface StatusBoardHostOptions {
+    /** Desktop-window raiser; defaults to the Windows helper. */
+    readonly focus?: DesktopFocus;
+}
 /**
  * Activate the Host half.
  *
  * @param ctx - the Host context.
  * @param rawConfig - the Loader row's `config` (validated by {@link Config}
  *   before this runs, then re-clamped by the shared resolver).
+ * @param options - test seams; the Loader passes none.
  */
-export declare function apply(ctx: StatusBoardHostContext, rawConfig?: StatusBoardConfig): void;
+export declare function apply(ctx: StatusBoardHostContext, rawConfig?: StatusBoardConfig, options?: StatusBoardHostOptions): void;
 export type { ResolvedStatusBoardConfig, StatusBoardConfig } from './shared/types.ts';

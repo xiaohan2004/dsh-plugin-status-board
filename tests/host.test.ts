@@ -4,9 +4,14 @@
  * Pin the route contract and the registration of the turn-attention projection.
  */
 import { describe, expect, it } from 'vitest'
-import { apply, Config, createConfigHandler } from '../src/index.ts'
+import { apply, Config, createConfigHandler, createFocusHandler } from '../src/index.ts'
 import { CONFIG_DEFAULTS, resolveConfig } from '../src/shared/config.ts'
-import { STATUS_BOARD_CONFIG_MARKER, STATUS_BOARD_CONFIG_PATH } from '../src/shared/route.ts'
+import {
+  STATUS_BOARD_CONFIG_MARKER,
+  STATUS_BOARD_CONFIG_PATH,
+  STATUS_BOARD_FOCUS_MARKER,
+  STATUS_BOARD_FOCUS_PATH,
+} from '../src/shared/route.ts'
 import {
   foldTurnAttention, foldTurnCompletion, STATUS_BOARD_TURN_ATTENTION, STATUS_BOARD_TURN_COMPLETION,
 } from '../src/shared/turn-attention.ts'
@@ -48,6 +53,65 @@ function call(handler: ReturnType<typeof createConfigHandler>, request: RouteReq
   handler(request, sink.response)
   return sink
 }
+
+describe('createFocusHandler', () => {
+  const json = { 'content-type': 'application/json' }
+
+  it('raises the desktop window on a JSON POST', () => {
+    let raised = 0
+    const sink = recorder()
+    createFocusHandler(() => { raised += 1; return true })({ method: 'POST', headers: json }, sink.response)
+    expect(raised).toBe(1)
+    expect(sink.status()).toBe(202)
+    expect(sink.body()).toEqual({ marker: STATUS_BOARD_FOCUS_MARKER, raised: true })
+  })
+
+  it('accepts a JSON content type with parameters and any header casing', () => {
+    let raised = 0
+    const sink = recorder()
+    createFocusHandler(() => { raised += 1; return true })(
+      { method: 'post', headers: { 'Content-Type': 'application/json; charset=utf-8' } },
+      sink.response,
+    )
+    expect(raised).toBe(1)
+    expect(sink.status()).toBe(202)
+  })
+
+  it('reports a skipped raise without failing the request', () => {
+    const sink = recorder()
+    createFocusHandler(() => false)({ method: 'POST', headers: json }, sink.response)
+    expect(sink.status()).toBe(202)
+    expect(sink.body()).toEqual({ marker: STATUS_BOARD_FOCUS_MARKER, raised: false })
+  })
+
+  it('refuses every other method and advertises POST', () => {
+    let raised = 0
+    for (const method of ['GET', 'PUT', 'DELETE', 'HEAD', 'OPTIONS']) {
+      const sink = recorder()
+      createFocusHandler(() => { raised += 1; return true })({ method, headers: json }, sink.response)
+      expect(sink.status(), method).toBe(405)
+      expect(sink.headers().allow, method).toBe('POST')
+    }
+    expect(raised).toBe(0)
+  })
+
+  it('refuses a post a cross-site form could forge', () => {
+    let raised = 0
+    const raise = () => { raised += 1; return true }
+    for (const headers of [
+      undefined,
+      { 'content-type': 'text/plain' },
+      { 'content-type': 'application/x-www-form-urlencoded' },
+      { 'content-type': 'multipart/form-data; boundary=x' },
+    ]) {
+      const sink = recorder()
+      createFocusHandler(raise)({ method: 'POST', ...(headers === undefined ? {} : { headers }) }, sink.response)
+      expect(sink.status()).toBe(415)
+      expect(sink.headers()['cache-control']).toBe('no-store')
+    }
+    expect(raised).toBe(0)
+  })
+})
 
 describe('createConfigHandler', () => {
   const config = resolveConfig({ recentWindowHours: 48, maxRecent: 7, defaultCollapsed: 'all', showEmptyBuckets: false })
@@ -150,22 +214,45 @@ describe('apply', () => {
     return { ctx, routes, disposers, logs }
   }
 
-  it('registers exactly one exact-path config route', () => {
+  it('registers one exact-path config route and one focus route', () => {
     const { ctx, routes } = fakeContext({ withWebServer: true })
     apply(ctx, undefined)
-    expect(routes).toHaveLength(1)
-    expect(routes[0]?.path).toBe(STATUS_BOARD_CONFIG_PATH)
-    expect(routes[0]?.kind).toBe('exact')
+    expect(routes.map(route => route.path)).toEqual([STATUS_BOARD_CONFIG_PATH, STATUS_BOARD_FOCUS_PATH])
+    expect(routes.every(route => route.kind === 'exact')).toBe(true)
   })
 
   it('serves the row config through the registered route', () => {
     const { ctx, routes } = fakeContext({ withWebServer: true })
     apply(ctx, { recentWindowHours: 6, maxRecent: 3 })
-    const route = routes[0]
+    const route = routes.find(candidate => candidate.path === STATUS_BOARD_CONFIG_PATH)
     expect(route).toBeDefined()
     const sink = recorder()
     route?.handler({ method: 'GET' }, sink.response)
     expect((sink.body() as { config: { recentWindowHours: number } }).config.recentWindowHours).toBe(6)
+  })
+
+  it('answers the registered focus route without launching a window helper', () => {
+    const { ctx, routes } = fakeContext({ withWebServer: true })
+    let raised = 0
+    apply(ctx, undefined, { focus: { raise: () => { raised += 1; return false } } })
+    const route = routes.find(candidate => candidate.path === STATUS_BOARD_FOCUS_PATH)
+    expect(route).toBeDefined()
+    const sink = recorder()
+    expect(() => route?.handler({ method: 'POST', headers: { 'content-type': 'application/json' } }, sink.response)).not.toThrow()
+    expect(raised).toBe(1)
+    expect(sink.status()).toBe(202)
+    expect(sink.body()).toEqual({ marker: STATUS_BOARD_FOCUS_MARKER, raised: false })
+  })
+
+  it('keeps the focus route out of a GET handler path', () => {
+    const { ctx, routes } = fakeContext({ withWebServer: true })
+    let raised = 0
+    apply(ctx, undefined, { focus: { raise: () => { raised += 1; return true } } })
+    const route = routes.find(candidate => candidate.path === STATUS_BOARD_FOCUS_PATH)
+    const sink = recorder()
+    route?.handler({ method: 'GET' }, sink.response)
+    expect(sink.status()).toBe(405)
+    expect(raised).toBe(0)
   })
 
   it('still activates without a web server, registering no route', () => {
@@ -184,12 +271,12 @@ describe('apply', () => {
     expect(logs.join('\n')).toContain('cap=9')
   })
 
-  it('owns the route through an effect so unloading removes it', () => {
+  it('owns the routes through effects so unloading removes them', () => {
     const { ctx, routes, disposers } = fakeContext({ withWebServer: true })
     apply(ctx, undefined)
-    expect(disposers).toHaveLength(1)
-    expect(routes).toHaveLength(1)
-    disposers[0]?.()
+    expect(disposers).toHaveLength(2)
+    expect(routes).toHaveLength(2)
+    for (const dispose of disposers) dispose()
     expect(routes).toHaveLength(0)
   })
 
@@ -224,8 +311,7 @@ describe('apply', () => {
       },
     }
     apply(late as never, undefined)
-    expect(routes).toHaveLength(1)
-    expect(routes[0]?.path).toBe(STATUS_BOARD_CONFIG_PATH)
+    expect(routes.map(route => route.path)).toEqual([STATUS_BOARD_CONFIG_PATH, STATUS_BOARD_FOCUS_PATH])
   })
 
   it('registers the turn projections when the service becomes available', async () => {

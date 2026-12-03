@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState, useSyncExternalStore, type Componen
 import { createTranslate } from '../shared/i18n.ts'
 import { isCompletionUnread, useSessionStatusMap, type HiddenCompletionSource, type UseSessionStatus } from './completion-unread.ts'
 import {
-  getNotificationPermission, showNotification, supportsAppBadge, writeAppBadge,
+  getNotificationPermission, requestDesktopFocus, showNotification, supportsAppBadge, writeAppBadge,
   type NoticeKind, type NotificationPreferences,
 } from './notifications.ts'
 import type { BoardStore } from './store.ts'
@@ -194,6 +194,10 @@ export function NotificationSettings({ preferences, store, controls, standalone 
       const triggered = showNotification(t(`notification.${kind}`), {
         body: t('notification.testBody'),
         silent: !sound,
+      }, () => {
+        // A test toast can confirm the Desktop focus path without waiting for a
+        // real session event.
+        requestDesktopFocus()
       })
       setResult({ kind, status: triggered ? 'sent' : 'unavailable' })
     } catch {

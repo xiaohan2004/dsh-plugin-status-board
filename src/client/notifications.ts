@@ -1,4 +1,5 @@
 import { createTranslate } from '../shared/i18n.ts'
+import { STATUS_BOARD_FOCUS_PATH } from '../shared/route.ts'
 import type { SessionSignal } from '../shared/types.ts'
 import type { BoardStore, CollapseStorage } from './store.ts'
 
@@ -129,6 +130,47 @@ export function isDshInBackground(): boolean {
   return typeof document !== 'undefined' && (document.visibilityState === 'hidden' || !document.hasFocus())
 }
 
+/** Whether this page runs inside the DSH Desktop shell (`dsh-app://app`). */
+export function isDesktopApp(
+  location: Pick<Location, 'protocol'> | undefined = typeof window === 'undefined' ? undefined : window.location,
+): boolean {
+  return location?.protocol === 'dsh-app:'
+}
+
+/**
+ * Ask the Host half to raise the DSH Desktop window.
+ *
+ * A click on a system notification is delivered to the page, but an Electron
+ * renderer cannot activate its own window: `window.focus()` only asks the
+ * browser, and Windows' foreground lock ignores it. The Host half knows the
+ * Desktop shell's process and has a way to raise it (see `window-focus.ts`), so
+ * the click pings that route first and opens the session either way.
+ *
+ * Web pages skip the request entirely: the browser puts the tab in front on its
+ * own, and there is no Host-side window to raise.
+ *
+ * Best-effort by contract: a failed request never blocks navigation.
+ *
+ * @param fetchImpl - the page's `fetch`.
+ * @param location - the page location, injected by tests.
+ */
+export function requestDesktopFocus(
+  fetchImpl: typeof fetch | undefined = typeof globalThis === 'undefined' ? undefined : globalThis.fetch,
+  location: Pick<Location, 'protocol'> | undefined = typeof window === 'undefined' ? undefined : window.location,
+): void {
+  if (!isDesktopApp(location) || typeof fetchImpl !== 'function') return
+  try {
+    const pending = fetchImpl(STATUS_BOARD_FOCUS_PATH, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      credentials: 'same-origin',
+    })
+    void pending?.catch?.(() => {})
+  } catch {
+    // A host without the route, or a page shutting down: the session still opens.
+  }
+}
+
 export function getNotificationPermission(): NotificationPermission | 'unavailable' {
   return typeof Notification === 'undefined' ? 'unavailable' : Notification.permission
 }
@@ -178,6 +220,7 @@ export function watchSessionNotifications(
   preferences: NotificationPreferences,
   openSession: (id: string) => void,
   isReplyViewHidden = isDshInBackground,
+  raiseWindow: () => void = requestDesktopFocus,
 ): () => void {
   const track = createNoticeTracker()
   let active = true
@@ -200,7 +243,11 @@ export function watchSessionNotifications(
         ...(tag === undefined ? {} : { tag }),
         silent: !sound,
       }, () => {
-        if (active) openSession(session.id)
+        if (!active) return
+        // Desktop: bring the window forward before the session switches, so the
+        // user sees the destination instead of a taskbar flash.
+        raiseWindow()
+        openSession(session.id)
       })
     }
   }

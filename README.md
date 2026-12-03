@@ -100,7 +100,7 @@ lib/
 - **待我决策** 会在后台出现新一轮审批、提问、计划审阅等待，或会话因异常停下时提醒。
 - **完成未看** 会在本轮正常结束时提醒，可以先于 DSH 的未读绿点显示。
 
-正在查看的回复页保持静默，其他会话在 DSH 前台也会弹通知。切到其他标签页、离开或最小化 DSH 后，原会话也会提醒。打开或刷新页面时从当前状态开始观察。点击通知会定位对应会话，窗口是否能拉到前台由系统决定。任务栏数字仅适用于提供应用徽标接口的已安装 Web 应用，当前 DSH Windows 桌面客户端没有向插件开放任务栏徽标接口。
+正在查看的回复页保持静默，其他会话在 DSH 前台也会弹通知。切到其他标签页、离开或最小化 DSH 后，原会话也会提醒。打开或刷新页面时从当前状态开始观察。点击通知会定位对应会话；在 DSH Windows 桌面端还会把窗口拉回前台（由一段隐藏运行的 PowerShell 完成），浏览器里仍由系统决定。任务栏数字仅适用于提供应用徽标接口的已安装 Web 应用，当前 DSH Windows 桌面客户端没有向插件开放任务栏徽标接口。
 
 ## 配置项
 
@@ -175,7 +175,8 @@ pnpm test:watch  # 监听模式
 ```
 dsh-plugin-status-board/
 ├── src/
-│   ├── index.ts                 # Host 半部：配置路由和终止状态投影
+│   ├── index.ts                 # Host 半部：配置路由、聚焦路由和终止状态投影
+│   ├── window-focus.ts          # 桌面端点击通知后把窗口拉回前台（Windows 助手）
 │   ├── shared/                  # 两半部共用的纯逻辑（无 Harness 依赖）
 │   │   ├── board.ts             #   分类 / 排序 / 时间窗口 / 截断 / 折叠状态
 │   │   ├── config.ts            #   配置默认值与边界钳制
@@ -220,7 +221,8 @@ dsh-plugin-status-board/
 | `overlay.test.tsx` | 悬浮入口开关、Esc/外部点击收起、焦点进入/返回、拖动与点击的分界、位置持久化与重置、方向键微调、控制器通知语义 |
 | `fab-geometry.test.ts` | 位置记录的解析与容错、视口钳制（含窗口小于按钮）、面板半屏翻折与边缘避让、重置＝删键而非写默认值 |
 | `nav-entry.test.tsx` | 行点击拦截、portal 内联树、纯导航会话行、56px 轨道隐藏、无 nav 降级、卸载清理 |
-| `host.test.ts` | 配置路由 GET/HEAD/405、Allow 头、effect 清理、webServer 延迟挂载、终止状态投影注册 |
+| `host.test.ts` | 配置路由 GET/HEAD/405、聚焦路由 POST/415、Allow 头、effect 清理、webServer 延迟挂载、终止状态投影注册 |
+| `window-focus.test.ts` | 仅 Windows 与桌面父进程、命令编码与长度、节流、启动失败与超时回收 |
 | `manifest.test.ts` | 清单/补丁/locale/图标/MIT/LICENSE 一致性 |
 | `artifacts.test.ts` | 构建产物：Host 真实导出、Client 信封、React 外置、字典内联、样式未被改写 |
 

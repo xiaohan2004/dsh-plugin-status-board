@@ -27,10 +27,30 @@ interface Notice {
 /** One notice per new decision episode or committed successful turn. */
 export declare function createNoticeTracker(now?: () => number): (sessions: readonly SessionSignal[] | undefined) => readonly Notice[];
 export declare function isDshInBackground(): boolean;
+/** Whether this page runs inside the DSH Desktop shell (`dsh-app://app`). */
+export declare function isDesktopApp(location?: Pick<Location, 'protocol'> | undefined): boolean;
+/**
+ * Ask the Host half to raise the DSH Desktop window.
+ *
+ * A click on a system notification is delivered to the page, but an Electron
+ * renderer cannot activate its own window: `window.focus()` only asks the
+ * browser, and Windows' foreground lock ignores it. The Host half knows the
+ * Desktop shell's process and has a way to raise it (see `window-focus.ts`), so
+ * the click pings that route first and opens the session either way.
+ *
+ * Web pages skip the request entirely: the browser puts the tab in front on its
+ * own, and there is no Host-side window to raise.
+ *
+ * Best-effort by contract: a failed request never blocks navigation.
+ *
+ * @param fetchImpl - the page's `fetch`.
+ * @param location - the page location, injected by tests.
+ */
+export declare function requestDesktopFocus(fetchImpl?: typeof fetch | undefined, location?: Pick<Location, 'protocol'> | undefined): void;
 export declare function getNotificationPermission(): NotificationPermission | 'unavailable';
 export declare function canShowNotification(): boolean;
 export declare function showNotification(title: string, options: NotificationOptions, open?: () => void): boolean;
-export declare function watchSessionNotifications(store: BoardStore, preferences: NotificationPreferences, openSession: (id: string) => void, isReplyViewHidden?: typeof isDshInBackground): () => void;
+export declare function watchSessionNotifications(store: BoardStore, preferences: NotificationPreferences, openSession: (id: string) => void, isReplyViewHidden?: typeof isDshInBackground, raiseWindow?: () => void): () => void;
 export declare function supportsAppBadge(): boolean;
 /** A web app badge is only available on supported, installed app surfaces. */
 export declare function writeAppBadge(count: number): void;

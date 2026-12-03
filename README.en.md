@@ -107,7 +107,7 @@ Open **Settings → Session Status Board** to set notifications and sound for �
 - **Needs my decision** alerts you when a background session starts waiting for approval, an answer, or a plan review, or stops unexpectedly.
 - **Completed unread** alerts you when a turn ends successfully. The alert can arrive before DSH shows an unread dot.
 
-The reply page you are viewing stays quiet. Other sessions can send alerts while DSH has focus. The selected session can also send alerts while you switch tabs, leave DSH, or minimize its window. Opening or reloading DSH starts from the current session state. Clicking an alert opens its session, and the operating system controls whether the window can take focus. The icon count requires an installed web app with app badge support. The current Windows desktop client does not expose a taskbar badge API to plugins.
+The reply page you are viewing stays quiet. Other sessions can send alerts while DSH has focus. The selected session can also send alerts while you switch tabs, leave DSH, or minimize its window. Opening or reloading DSH starts from the current session state. Clicking an alert opens its session; in the DSH Windows desktop client it also brings the window back to the front through a short hidden PowerShell command, while in a browser the operating system decides. The icon count requires an installed web app with app badge support. The current Windows desktop client does not expose a taskbar badge API to plugins.
 
 ## Configuration
 
@@ -181,7 +181,8 @@ pnpm test:watch  # watch mode
 ```
 dsh-plugin-status-board/
 ├── src/
-│   ├── index.ts                 # Host half: config route and terminal turn projection
+│   ├── index.ts                 # Host half: config and focus routes, terminal turn projection
+│   ├── window-focus.ts          # raise the Desktop window after a notification click (Windows helper)
 │   ├── shared/                  # Pure logic shared by both halves (no Harness import)
 │   │   ├── board.ts             #   classify / sort / window / cap / collapse
 │   │   ├── config.ts            #   defaults and clamping
@@ -226,7 +227,8 @@ dsh-plugin-status-board/
 | `fab-geometry.test.ts` | position parsing and tolerance, viewport clamping (including a window smaller than the entry), half-screen panel flip and edge avoidance, reset as key deletion rather than writing defaults |
 | `overlay.test.tsx` | floating-entry open/close, Escape and outside-press dismissal, focus in/out, drag-versus-click boundary, position persistence and reset, arrow-key nudging, decision badge, controller semantics |
 | `nav-entry.test.tsx` | row click capture, inline tree portal, navigation-only rows, 56px rail hiding, no-nav fallback, cleanup |
-| `host.test.ts` | GET/HEAD/405 handling, Allow header, effect cleanup, late-mounting webServer, ended-turn projection registration |
+| `host.test.ts` | GET/HEAD/405 handling, Allow header, POST/415 focus route, effect cleanup, late-mounting webServer, ended-turn projection registration |
+| `window-focus.test.ts` | Windows-only and Desktop-parent guards, command encoding and length, throttling, spawn failure and timeout cleanup |
 | `manifest.test.ts` | manifest / patch / locale / icon / MIT LICENSE consistency |
 | `artifacts.test.ts` | built output: real Host exports, Client envelope, external React, inlined dicts, unrewritten styles |
 
