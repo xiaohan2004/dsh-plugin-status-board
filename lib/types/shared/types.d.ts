@@ -86,6 +86,8 @@ export interface SessionSignal {
      * Team tasks use a separate lifecycle and stay pending after a ticket ends.
      */
     readonly awaitingDecision: boolean;
+    /** Stable identities of pending requests, when the Host or Session UI provides them. */
+    readonly decisionKeys?: readonly string[] | undefined;
     /** Latest successful turn-end sequence. Null means an observed non-completion. */
     readonly completedTurn?: number | null | undefined;
     /**

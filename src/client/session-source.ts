@@ -268,11 +268,13 @@ function projectionOf(summary: SessionSummaryLike, id: string, list: SessionList
  *
  * @param list - the snapshot (may be `undefined` before the first publication).
  * @param pendingInteractions - sessions with a published human interaction.
+ * @param pendingKey - the same interaction's stable identity when available.
  * @returns one signal per visible top-level session, in snapshot order.
  */
 export function collectSessionSignals(
   list: SessionListLike | undefined,
   pendingInteractions?: ReadonlySet<string> | undefined,
+  pendingKey?: ((sessionId: string) => string | undefined) | undefined,
 ): SessionSignal[] {
   const byId = list?.byId
   if (byId === undefined) return []
@@ -292,6 +294,14 @@ export function collectSessionSignals(
     const running = summary.running === true
     const needsTurnAttention = projection?.values?.[STATUS_BOARD_TURN_ATTENTION] ?? canContinueManually(projection)
     const completedTurn = projection?.values?.[STATUS_BOARD_TURN_COMPLETION]
+    const decisionKeys = questions.map(question => `question:${question.callId}`)
+    const liveKey = pendingKey?.(summary.id)
+    if (liveKey !== undefined && !decisionKeys.includes(liveKey)) decisionKeys.push(liveKey)
+    const continuation = projection?.values?.conversationContinuation
+    if (!running && needsTurnAttention && typeof continuation === 'number' &&
+      Number.isSafeInteger(continuation) && continuation >= 0) {
+      decisionKeys.push(`continuation:${continuation}`)
+    }
     signals.push({
       id: summary.id,
       title: titleOf(summary, summary.id),
@@ -299,6 +309,7 @@ export function collectSessionSignals(
       running,
       awaitingDecision: isAwaitingDecision(projection) || pendingInteractions?.has(summary.id) === true ||
         (!running && needsTurnAttention),
+      ...(decisionKeys.length === 0 ? {} : { decisionKeys }),
       ...(completedTurn === null || (typeof completedTurn === 'number' &&
         Number.isSafeInteger(completedTurn) && completedTurn >= 0) ? { completedTurn } : {}),
       ...(questions.length === 0 ? {} : { questions }),

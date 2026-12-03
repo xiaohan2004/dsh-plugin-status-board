@@ -13,6 +13,8 @@ type NoticePreferences = Readonly<{
 }>
 
 const PREFERENCE_KEY = 'dsh-plugin-status-board.notifications.v1'
+const WINDOWS_TOAST_TAG_LIMIT = 64
+const UNKEYED_DECISION_REPLAY_MS = 2_000
 const DEFAULTS: NoticePreferences = {
   decision: true,
   completed: true,
@@ -66,33 +68,50 @@ interface Notice {
 
 interface SeenSession {
   readonly awaitingDecision: boolean
+  readonly decisionKeys: Set<string>
+  readonly decisionClearedAt: number | undefined
   readonly hasCompletionBaseline: boolean
   readonly completionSeq: number | undefined
 }
 
 /** One notice per new decision episode or committed successful turn. */
-export function createNoticeTracker() {
-  let previous: ReadonlyMap<string, SeenSession> | undefined
+export function createNoticeTracker(now = Date.now) {
+  const seen = new Map<string, SeenSession>()
+  let initialized = false
   return (sessions: readonly SessionSignal[] | undefined): readonly Notice[] => {
-    if (sessions === undefined) {
-      previous = undefined
-      return []
-    }
-    const next = new Map<string, SeenSession>()
+    // Loading and temporary row omissions do not settle an interaction or
+    // invalidate previously seen turn sequences.
+    if (sessions === undefined) return []
     const notices: Notice[] = []
+    const observedAt = now()
     for (const session of sessions) {
-      const last = previous?.get(session.id)
+      const last = seen.get(session.id)
+      const keys = session.decisionKeys ?? []
+      const decisionKeys = last?.decisionKeys ?? new Set<string>()
       const sequence = session.completedTurn
       const newCompletion = typeof sequence === 'number' && sequence > (last?.completionSeq ?? -1)
-      if (previous !== undefined) {
-        if (session.awaitingDecision && last?.awaitingDecision !== true) {
+      const newDecision = session.awaitingDecision && last?.awaitingDecision !== true && (
+        keys.length > 0
+          ? keys.some(key => !decisionKeys.has(key))
+          // Some older sources only publish a boolean. Absorb a brief
+          // clear/reappear while the independent sources settle.
+          : last?.decisionClearedAt === undefined ||
+            observedAt - last.decisionClearedAt >= UNKEYED_DECISION_REPLAY_MS
+      )
+      if (initialized) {
+        if (newDecision) {
           notices.push({ kind: 'decision', session })
         } else if (!session.awaitingDecision && last?.hasCompletionBaseline && newCompletion) {
           notices.push({ kind: 'completed', session })
         }
       }
-      next.set(session.id, {
+      for (const key of keys) decisionKeys.add(key)
+      seen.set(session.id, {
         awaitingDecision: session.awaitingDecision,
+        decisionKeys,
+        decisionClearedAt: !session.awaitingDecision && last?.awaitingDecision === true
+          ? observedAt
+          : last?.decisionClearedAt,
         // A published null is a known empty baseline. DSH can publish the
         // first successful end without a separate running snapshot.
         hasCompletionBaseline: last?.hasCompletionBaseline === true || session.running ||
@@ -101,7 +120,7 @@ export function createNoticeTracker() {
         completionSeq: newCompletion ? sequence : last?.completionSeq,
       })
     }
-    previous = next
+    initialized = true
     return notices
   }
 }
@@ -135,6 +154,25 @@ export function showNotification(title: string, options: NotificationOptions, op
   }
 }
 
+function notificationTag(sessionId: string): string | undefined {
+  const location = typeof window === 'undefined' ? undefined : window.location
+  const origin = location?.protocol === 'dsh-app:' ? `dsh-app://${location.host}` : location?.origin ?? ''
+  // Chromium passes n#<origin>#<tag> to Windows.
+  const budget = WINDOWS_TOAST_TAG_LIMIT - origin.length - 'n##'.length
+  const tag = `dsh-status-board:${sessionId}`
+  if (tag.length <= budget) return tag
+
+  // Include the full ID in the hash so long IDs sharing a prefix stay distinct.
+  let hash = 0xcbf29ce484222325n
+  for (let i = 0; i < tag.length; i++) {
+    hash = BigInt.asUintN(64, (hash ^ BigInt(tag.charCodeAt(i))) * 0x100000001b3n)
+  }
+  const suffix = `~${hash.toString(36).padStart(13, '0')}`
+  if (suffix.length > budget) return undefined
+  const prefix = tag.slice(0, budget - suffix.length).replace(/[\uD800-\uDBFF]$/u, '')
+  return prefix + suffix
+}
+
 export function watchBackgroundNotifications(
   store: BoardStore,
   preferences: NotificationPreferences,
@@ -151,9 +189,10 @@ export function watchBackgroundNotifications(
     for (const { kind, session } of notices) {
       if (!enabled[kind]) continue
       const sound = kind === 'decision' ? enabled.decisionSound : enabled.completedSound
+      const tag = notificationTag(session.id)
       showNotification(t(`notification.${kind}`), {
         body: session.title,
-        tag: `dsh-status-board:${session.id}`,
+        ...(tag === undefined ? {} : { tag }),
         silent: !sound,
       }, () => {
         if (active) openSession(session.id)

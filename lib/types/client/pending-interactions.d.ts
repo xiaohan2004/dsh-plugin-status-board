@@ -5,6 +5,8 @@ interface Observable<T> {
 }
 interface PendingInteraction {
     readonly kind: string;
+    readonly key?: string | undefined;
+    readonly callId?: string | undefined;
 }
 /** The two read-only snapshot shapes supplied by Harness Client profiles. */
 export interface UiSessionInteractionSources {
@@ -13,7 +15,9 @@ export interface UiSessionInteractionSources {
     }>> | undefined;
     readonly pendingInteractions?: Observable<ReadonlyMap<string, PendingInteraction>> | undefined;
 }
-export type PendingInteractionsFace = Observable<ReadonlySet<string>>;
+export interface PendingInteractionsFace extends Observable<ReadonlySet<string>> {
+    getKey?(sessionId: string): string | undefined;
+}
 /** Adapt the optional UI Session service to the board's decision input. */
 export declare function createPendingInteractionSource(): {
     face: PendingInteractionsFace;

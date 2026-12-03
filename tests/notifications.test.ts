@@ -1,19 +1,35 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createNotificationPreferences, watchBackgroundNotifications } from '../src/client/notifications.ts'
+import { createPendingInteractionSource } from '../src/client/pending-interactions.ts'
 import { createBoardStore } from '../src/client/store.ts'
-import type { SessionSummaryLike } from '../src/client/session-source.ts'
+import type { SessionListLike, SessionSummaryLike } from '../src/client/session-source.ts'
 import { STATUS_BOARD_TURN_ATTENTION, STATUS_BOARD_TURN_COMPLETION } from '../src/shared/turn-attention.ts'
 
-afterEach(() => vi.unstubAllGlobals())
+afterEach(() => {
+  vi.unstubAllGlobals()
+  vi.restoreAllMocks()
+})
 
-function fixture(initial?: Partial<SessionSummaryLike>, focused = true) {
+function fixture(initial?: Partial<SessionSummaryLike>, focused = true, location?: Partial<Location>) {
   let listener: (() => void) | undefined
+  let phase: SessionListLike['phase'] = 'ready'
+  let present = true
   let row: SessionSummaryLike = { id: 'visible-session', title: 'A session', running: true, ...initial }
+  const pending = createPendingInteractionSource()
+  let pendingListener: (() => void) | undefined
+  let pendingSnapshot = new Map<string, { kind: string; callId?: string }>()
+  const disconnect = pending.connect({
+    pendingInteractions: {
+      getSnapshot: () => pendingSnapshot,
+      subscribe(fn) { pendingListener = fn; return () => { pendingListener = undefined } },
+    },
+  })
   const state = createBoardStore({
     sessions: { list: {
-      getSnapshot: () => ({ byId: { row }, phase: 'ready' }),
+      getSnapshot: () => ({ byId: present ? { row } : {}, phase }),
       subscribe(fn) { listener = fn; return () => { listener = undefined } },
     } },
+    pendingInteractions: pending.face,
     loadConfig: async () => undefined,
   })
   const preferences = createNotificationPreferences()
@@ -32,15 +48,28 @@ function fixture(initial?: Partial<SessionSummaryLike>, focused = true) {
     }
   }
   vi.stubGlobal('document', doc)
-  vi.stubGlobal('window', { focus })
+  vi.stubGlobal('window', { focus, location })
   vi.stubGlobal('Notification', FakeNotification)
   const stop = watchBackgroundNotifications(state, preferences, open)
   return {
-    doc, show, focus, open, preferences, stop,
+    doc, show, focus, open, preferences,
+    stop() { stop(); disconnect?.(); state.dispose() },
     last: () => last,
     publish(changes: Partial<SessionSummaryLike>) {
       row = { ...row, ...changes }
       listener?.()
+    },
+    list(nextPhase: SessionListLike['phase'], nextPresent = true) {
+      phase = nextPhase
+      present = nextPresent
+      listener?.()
+    },
+    question(callId?: string) {
+      pendingSnapshot = new Map()
+      if (callId !== undefined && row.id !== undefined) {
+        pendingSnapshot.set(row.id, { kind: 'question', callId })
+      }
+      pendingListener?.()
     },
   }
 }
@@ -119,6 +148,83 @@ describe('background notifications', () => {
     for (const sequence of [12, 5, 12, 18]) {
       f.publish({ running: false, projectionValues: { [STATUS_BOARD_TURN_COMPLETION]: sequence } })
     }
+    expect(f.show).toHaveBeenCalledTimes(2)
+    f.stop()
+  })
+
+  it('fits Windows desktop UUID tags and still opens the original conversation', () => {
+    const id = '2692893f-6e90-4882-8881-da1462b3e677'
+    const otherId = '2692893f-6e90-4882-8881-da1462b3e678'
+    const f = fixture({ id }, false, { origin: 'null', protocol: 'dsh-app:', host: 'app' })
+    const projectionValues = { [STATUS_BOARD_TURN_COMPLETION]: 12 }
+    f.publish({ running: false, projectionValues })
+    f.publish({ projectionValues: { [STATUS_BOARD_TURN_COMPLETION]: 18 } })
+    f.last()?.onclick?.()
+    expect(f.open).toHaveBeenCalledExactlyOnceWith(id)
+    f.publish({ id: otherId, running: true, projectionValues: undefined })
+    f.publish({ running: false, projectionValues })
+    const tags = f.show.mock.calls.map(([, options]) => options.tag)
+    expect(tags).toHaveLength(3)
+    expect(tags[0]).toBe(tags[1])
+    expect(tags[0]).not.toBe(tags[2])
+    for (const tag of tags) {
+      expect(typeof tag).toBe('string')
+      expect(`n#dsh-app://app#${tag}`.length).toBeLessThanOrEqual(64)
+    }
+    f.stop()
+  })
+
+  it('omits the optional tag if the origin leaves insufficient space', () => {
+    const f = fixture(undefined, false, { origin: `https://${'a'.repeat(60)}.test`, protocol: 'https:' })
+    f.publish({ running: false, projectionValues: { [STATUS_BOARD_TURN_COMPLETION]: 12 } })
+    expect(f.show).toHaveBeenCalledExactlyOnceWith('Completed unread', { body: 'A session', silent: false })
+    f.stop()
+  })
+
+  it('remembers the same completion across loading, missing rows and stale data', () => {
+    const f = fixture(undefined, false)
+    f.publish({ running: false, projectionValues: { [STATUS_BOARD_TURN_COMPLETION]: 12 } })
+    f.list('pending', false)
+    f.publish({ projectionValues: undefined })
+    f.list('ready')
+    f.list('ready', false)
+    f.publish({ running: true })
+    f.list('ready')
+    f.publish({ running: false, projectionValues: { [STATUS_BOARD_TURN_COMPLETION]: 12 } })
+    f.publish({ projectionValues: { [STATUS_BOARD_TURN_COMPLETION]: 18 } })
+    expect(f.show).toHaveBeenCalledTimes(2)
+    f.stop()
+  })
+
+  it('alerts once when the same question moves from the Session UI to the Host projection', () => {
+    const f = fixture(undefined, false)
+    f.question('call-1')
+    f.question()
+    f.publish({ projectionValues: { userQuestions: { active: [{
+      callId: 'call-1', state: 'continued', questions: [{ id: 'one', question: 'Continue?' }],
+    }] } } })
+    f.publish({ projectionValues: undefined })
+    f.question('call-1')
+    expect(f.show).toHaveBeenCalledTimes(1)
+    f.question()
+    f.question('call-2')
+    expect(f.show).toHaveBeenCalledTimes(2)
+    f.stop()
+  })
+
+  it('absorbs rapid replays of a decision without an identity and rearms later', () => {
+    const now = vi.spyOn(Date, 'now').mockReturnValue(100_000)
+    const f = fixture(undefined, false)
+    const failure = { running: false, projectionValues: { [STATUS_BOARD_TURN_ATTENTION]: true } }
+    f.publish(failure)
+    now.mockReturnValue(160_000)
+    f.publish({ projectionValues: undefined })
+    now.mockReturnValue(160_500)
+    f.publish(failure)
+    expect(f.show).toHaveBeenCalledTimes(1)
+    f.publish({ running: true, projectionValues: undefined })
+    now.mockReturnValue(163_000)
+    f.publish(failure)
     expect(f.show).toHaveBeenCalledTimes(2)
     f.stop()
   })

@@ -136,6 +136,7 @@ export declare function isSubagentChild(summary: SessionSummaryLike): boolean;
  *
  * @param list - the snapshot (may be `undefined` before the first publication).
  * @param pendingInteractions - sessions with a published human interaction.
+ * @param pendingKey - the same interaction's stable identity when available.
  * @returns one signal per visible top-level session, in snapshot order.
  */
-export declare function collectSessionSignals(list: SessionListLike | undefined, pendingInteractions?: ReadonlySet<string> | undefined): SessionSignal[];
+export declare function collectSessionSignals(list: SessionListLike | undefined, pendingInteractions?: ReadonlySet<string> | undefined, pendingKey?: ((sessionId: string) => string | undefined) | undefined): SessionSignal[];

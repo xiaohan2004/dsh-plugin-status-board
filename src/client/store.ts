@@ -238,7 +238,7 @@ export function createBoardStore(options: BoardStoreOptions): BoardStore {
   function compute(): BoardState {
     const list = options.sessions?.list?.getSnapshot()
     const pendingInteractions = options.pendingInteractions?.getSnapshot()
-    const signals = collectSessionSignals(list, pendingInteractions)
+    const signals = collectSessionSignals(list, pendingInteractions, id => options.pendingInteractions?.getKey?.(id))
     return {
       board: buildBoard(signals, config, now()),
       sessions: signals,
@@ -355,7 +355,8 @@ function sameState(left: BoardState, right: BoardState): boolean {
     const next = right.sessions[index]
     if (!next || session.id !== next.id || session.title !== next.title ||
       session.running !== next.running || session.awaitingDecision !== next.awaitingDecision ||
-      session.completedTurn !== next.completedTurn) return false
+      session.completedTurn !== next.completedTurn ||
+      JSON.stringify(session.decisionKeys) !== JSON.stringify(next.decisionKeys)) return false
   }
   for (const id of BUCKET_IDS) {
     if (left.collapse[id] !== right.collapse[id]) return false

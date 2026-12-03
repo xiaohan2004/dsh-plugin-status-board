@@ -7,6 +7,8 @@ interface Observable<T> {
 
 interface PendingInteraction {
   readonly kind: string
+  readonly key?: string | undefined
+  readonly callId?: string | undefined
 }
 
 /** The two read-only snapshot shapes supplied by Harness Client profiles. */
@@ -17,26 +19,43 @@ export interface UiSessionInteractionSources {
   readonly pendingInteractions?: Observable<ReadonlyMap<string, PendingInteraction>> | undefined
 }
 
-export type PendingInteractionsFace = Observable<ReadonlySet<string>>
+export interface PendingInteractionsFace extends Observable<ReadonlySet<string>> {
+  getKey?(sessionId: string): string | undefined
+}
+
+function interactionKey(interaction: PendingInteraction): string | undefined {
+  if ((interaction.kind === 'question' || interaction.kind === 'plan-review') &&
+    typeof interaction.callId === 'string' && interaction.callId.length > 0) {
+    // The same question can move between the live UI and the Host projection.
+    return `question:${interaction.callId}`
+  }
+  return typeof interaction.key === 'string' && interaction.key.length > 0
+    ? `interaction:${interaction.key}`
+    : undefined
+}
 
 /** Adapt the optional UI Session service to the board's decision input. */
 export function createPendingInteractionSource() {
   const empty: ReadonlySet<string> = new Set()
   const listeners = new Set<() => void>()
   let snapshot = empty
+  let keys: ReadonlyMap<string, string | undefined> = new Map()
 
-  function publish(next: ReadonlySet<string>) {
-    if (snapshot.size === next.size && [...next].every(id => snapshot.has(id))) return
-    snapshot = next
+  function publish(next: ReadonlyMap<string, string | undefined>) {
+    if (keys.size === next.size && [...next].every(([id, key]) => keys.has(id) && keys.get(id) === key)) return
+    keys = next
+    snapshot = next.size === 0 ? empty : new Set(next.keys())
     for (const listener of listeners) listener()
   }
 
-  function follow<T>(source: Observable<ReadonlyMap<string, T>>, kindOf: (value: T) => string | undefined) {
+  function follow<T>(source: Observable<ReadonlyMap<string, T>>, interactionOf: (value: T) => PendingInteraction | undefined) {
     const refresh = () => {
-      const pending = new Set<string>()
+      const pending = new Map<string, string | undefined>()
       for (const [id, value] of source.getSnapshot()) {
-        const kind = kindOf(value)
-        if (typeof kind === 'string' && kind.length > 0) pending.add(id)
+        const interaction = interactionOf(value)
+        if (typeof interaction?.kind === 'string' && interaction.kind.length > 0) {
+          pending.set(id, interactionKey(interaction))
+        }
       }
       publish(pending)
     }
@@ -44,12 +63,13 @@ export function createPendingInteractionSource() {
     refresh()
     return () => {
       unsubscribe()
-      publish(empty)
+      publish(new Map())
     }
   }
 
   const face: PendingInteractionsFace = {
     getSnapshot: () => snapshot,
+    getKey: sessionId => keys.get(sessionId),
     subscribe(listener) {
       listeners.add(listener)
       return () => { listeners.delete(listener) }
@@ -60,10 +80,10 @@ export function createPendingInteractionSource() {
     face,
     connect(uiSession: UiSessionInteractionSources | undefined): (() => void) | undefined {
       if (uiSession?.pendingInteractions !== undefined) {
-        return follow(uiSession.pendingInteractions, interaction => interaction.kind)
+        return follow(uiSession.pendingInteractions, interaction => interaction)
       }
       if (uiSession?.sessionStatus !== undefined) {
-        return follow(uiSession.sessionStatus, status => status.pendingInteraction?.kind)
+        return follow(uiSession.sessionStatus, status => status.pendingInteraction)
       }
       return undefined
     },

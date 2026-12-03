@@ -25,7 +25,7 @@ interface Notice {
     readonly session: SessionSignal;
 }
 /** One notice per new decision episode or committed successful turn. */
-export declare function createNoticeTracker(): (sessions: readonly SessionSignal[] | undefined) => readonly Notice[];
+export declare function createNoticeTracker(now?: () => number): (sessions: readonly SessionSignal[] | undefined) => readonly Notice[];
 export declare function isDshInBackground(): boolean;
 export declare function getNotificationPermission(): NotificationPermission | 'unavailable';
 export declare function canShowNotification(): boolean;
