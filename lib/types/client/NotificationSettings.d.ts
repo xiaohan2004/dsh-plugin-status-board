@@ -1,5 +1,5 @@
 import { type ComponentType, type ReactNode } from 'react';
-import { type UseSessionStatus } from './completion-unread.ts';
+import { type HiddenCompletionSource, type UseSessionStatus } from './completion-unread.ts';
 import { type NotificationPreferences } from './notifications.ts';
 import type { BoardStore } from './store.ts';
 interface Props {
@@ -31,7 +31,8 @@ export declare function NotificationSettings({ preferences, store, controls, sta
     readonly standalone?: boolean;
 }): import("react").JSX.Element;
 /** Keep the installed web app icon in sync on platforms with an app badge API. */
-export declare function NotificationBadge({ preferences, store, useSessionStatus }: Props & {
+export declare function NotificationBadge({ preferences, store, useSessionStatus, hiddenCompletion }: Props & {
     readonly useSessionStatus?: UseSessionStatus | undefined;
+    readonly hiddenCompletion?: HiddenCompletionSource | undefined;
 }): null;
 export {};

@@ -51,6 +51,7 @@ import {
   UnreadStatusContext,
   countCompletionUnread,
   useSessionStatusMap,
+  type HiddenCompletionSource,
   type UseSessionStatus,
 } from './completion-unread.ts'
 
@@ -197,6 +198,7 @@ export function BoardNavEntry({
   size,
   resolveNavigation,
   useSessionStatus,
+  hiddenCompletion,
 }: {
   readonly tree: OverlayController
   readonly store: BoardStore
@@ -210,12 +212,13 @@ export function BoardNavEntry({
    * renderer simply has no completion reminders.
    */
   readonly useSessionStatus?: UseSessionStatus | undefined
+  readonly hiddenCompletion?: HiddenCompletionSource | undefined
 }): ReactElement {
   const open = useSyncExternalStore(tree.subscribe, tree.getSnapshot, tree.getSnapshot)
   const state = useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot)
   // Called unconditionally, even when the shell supplies no hook: a conditional hook
   // would change the call order between renders.
-  const statusMap = useSessionStatusMap(useSessionStatus)
+  const statusMap = useSessionStatusMap(useSessionStatus, hiddenCompletion)
   const translate = createTranslate(state.locale)
   const iconRef = useRef<HTMLSpanElement | null>(null)
   const warned = useRef(false)
@@ -406,6 +409,7 @@ export function BoardOverlay({
   answerQuestion,
   positionStorage,
   useSessionStatus,
+  hiddenCompletion,
 }: {
   readonly controller: OverlayController
   readonly store: BoardStore
@@ -415,10 +419,11 @@ export function BoardOverlay({
   readonly positionStorage?: FabPositionStorage | undefined
   /** The platform's `useSessionStatus` slot hook, when the shell provides it. */
   readonly useSessionStatus?: UseSessionStatus | undefined
+  readonly hiddenCompletion?: HiddenCompletionSource | undefined
 }): ReactElement | null {
   const open = useSyncExternalStore(controller.subscribe, controller.getSnapshot, controller.getSnapshot)
   const state = useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot)
-  const statusMap = useSessionStatusMap(useSessionStatus)
+  const statusMap = useSessionStatusMap(useSessionStatus, hiddenCompletion)
   const translate = createTranslate(state.locale)
   const panelRef = useRef<HTMLDivElement | null>(null)
   const fabRef = useRef<HTMLButtonElement | null>(null)

@@ -23,10 +23,10 @@
 | :--- | :--- | :--- |
 | **Needs my decision** | The session needs an approval, an answer, or a plan review, or its turn stopped with a failure or interruption | “What must I handle now?” |
 | **Running** | The session is still working or retrying automatically, with nothing pending for you | “What is running in the background?” |
-| **Completed unread** | The session would appear under “Recent records” and DSH still marks it `completionUnread` | “What finished without me seeing the result?” |
+| **Completed unread** | The session would appear under “Recent records” and DSH or the board still marks its completion unread | “What finished without me seeing the result?” |
 | **Recent records** | Everything else that saw activity inside the default 7-day window | “What moved recently?” |
 
-Each visible session appears once. “Completed unread” draws from “Recent records” after applying the recent time window and row limit. Sessions under “Needs my decision” or “Running” stay in place and show a green dot when DSH marks them unread.
+Each visible session appears once. “Completed unread” draws from “Recent records” after applying the recent time window and row limit. Sessions under “Needs my decision” or “Running” stay in place and show a green dot for unread results.
 
 ## Screenshots
 
@@ -55,7 +55,7 @@ Each visible session appears once. “Completed unread” draws from “Recent r
   window or unplugging a monitor only pulls it back into view temporarily. In the upper half of the
   viewport the panel flips to open downward.
 - **Completed unread has its own section** — the sidebar tree, floating board, and ring button each show “Completed unread” separately.
-- **A completion reminder on rows** — a session with an unopened completion gets a small green dot on the shoulder of its status mark. State and reminder are not exclusive: a row can be on "Needs my decision" *and* carry an unread completion. The state is the platform's own, read through the `useSessionStatus` standard slot prop — nothing is stored locally, so the board can never disagree with the native sidebar's green dot.
+- **A completion reminder on rows** — a session with an unread result gets a small green dot on its status mark. The board uses DSH's unread state and also tracks successful completions in the selected conversation while another DSH panel or conversation tab is visible, or while the browser tab or window is in the background.
 - **The sidebar tree is navigation only** — click a session exactly like the Workspace browser; no approval or answer controls live in the tree.
 - **Status marks carry state, not just colour** — directories are static (a filled amber dot, a blue arc, a grey dot); session rows move only when it matters (a hollow amber ring breathes for decisions, a blue arc pulses for work in flight, history stays still). Nothing rotates; motion switches off under reduced-motion.
 - **A draggable floating entry**: move it anywhere and the board follows, because the panel derives its
@@ -105,9 +105,9 @@ lib/
 Open **Settings → Session Status Board** to set notifications and sound for “Needs my decision” and “Completed unread,” or send a test for either type. The page follows DSH's built-in settings entries. The plugin's Configuration pane has the same controls. Both types and sounds are enabled by default, and preferences are stored on the current device. In a browser, use a test button to grant notification permission when prompted.
 
 - **Needs my decision** alerts you when a background session starts waiting for approval, an answer, or a plan review, or stops unexpectedly.
-- **Completed unread** alerts you when a turn ends successfully while DSH is in the background. This includes the selected conversation, even when DSH shows no unread dot.
+- **Completed unread** alerts you when a turn ends successfully. The alert can arrive before DSH shows an unread dot.
 
-Automatic notifications appear only when DSH is unfocused or minimized. Starting or reloading DSH does not replay old alerts. Clicking an alert opens its session, and the operating system controls whether the window can take focus. The icon count requires an installed web app with app badge support. The current Windows desktop client does not expose a taskbar badge API to plugins.
+The reply page you are viewing stays quiet. Other sessions can send alerts while DSH has focus. The selected session can also send alerts while you switch tabs, leave DSH, or minimize its window. Opening or reloading DSH starts from the current session state. Clicking an alert opens its session, and the operating system controls whether the window can take focus. The icon count requires an installed web app with app badge support. The current Windows desktop client does not expose a taskbar badge API to plugins.
 
 ## Configuration
 
@@ -244,7 +244,7 @@ A session waiting on you goes to the decision board first. The board reads pendi
 
 - While DSH is retrying automatically, it stays on “Running”.
 - If a model, tool, or configuration error ends the turn, or DSH records a crash interruption, it goes to “Needs my decision”. Opening the session can clear its unread reminder. The decision stays until a new turn starts.
-- If you stop the run yourself or it ends normally, it appears under “Completed unread” when DSH still marks it unread and the session fits in the recent list.
+- After a user stop or successful turn, an unread session appears under “Completed unread” if it fits in the recent list.
 
 A global sign-in prompt has no session ID. A session that fails or is interrupted because the account signed out goes to “Needs my decision”. If an older Host has no terminal-turn projection, the board can still read the manual-continuation signal published by DSH.
 
@@ -259,7 +259,7 @@ Both the sidebar tree and the floating board navigate through the Harness `uiWor
 Browser `localStorage` under `dsh-plugin-status-board.collapse.v1`. The sidebar folders and the three classifier sections share this state; clear the key to fall back to the configured default. If storage is unavailable (private mode), the choice degrades to this page's lifetime automatically. The floating entry's position lives under a separate key, `dsh-plugin-status-board.fab.v1`; both are user preference data.
 
 **Why did my "Completed unread" sessions vanish after a reload?**
-Deliberately. The completion-unread flag is maintained in memory by the platform: it is set when a run finishes and cleared when the session is opened, runs again, or the page reloads (a reload rebuilds the baseline from current running state and never replays past completions). The plugin reads exactly that state — the `useSessionStatus` standard slot prop — and stores nothing of its own. A private read-table would drift from the platform's own green dot, and with two boards side by side the mismatch would be visible at a glance.
+DSH and the board keep completion reminders in memory for the current page. Returning to the conversation's reply tab or starting a new run clears the board's additional unread reminder. Reloading builds a fresh baseline from the current state.
 
 **What is left behind after uninstall?**
 The styles, sidebar tree, and listeners are removed on unmount. Browser `localStorage` keeps collapse, floating entry position, and system notification preferences.

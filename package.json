@@ -1,6 +1,6 @@
 {
   "name": "dsh-plugin-status-board",
-  "version": "0.6.3",
+  "version": "0.6.4",
   "description": "Status-based session board plugin for DeepSeek Harness",
   "license": "MIT",
   "author": "CCLUCKY",

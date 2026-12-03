@@ -173,21 +173,26 @@ function notificationTag(sessionId: string): string | undefined {
   return prefix + suffix
 }
 
-export function watchBackgroundNotifications(
+export function watchSessionNotifications(
   store: BoardStore,
   preferences: NotificationPreferences,
   openSession: (id: string) => void,
+  isReplyViewHidden = isDshInBackground,
 ): () => void {
   const track = createNoticeTracker()
   let active = true
   const observe = () => {
     const { status, sessions, locale } = store.getSnapshot()
     const notices = track(status === 'ready' ? sessions : undefined)
-    if (notices.length === 0 || !isDshInBackground()) return
+    if (notices.length === 0) return
+    const replyViewHidden = isReplyViewHidden()
     const enabled = preferences.getSnapshot()
     const t = createTranslate(locale)
     for (const { kind, session } of notices) {
       if (!enabled[kind]) continue
+      // Older session lists omit retention. In that case a visible reply
+      // could belong to this session, so keep foreground notifications quiet.
+      if (!replyViewHidden && session.retainedByMainView !== false) continue
       const sound = kind === 'decision' ? enabled.decisionSound : enabled.completedSound
       const tag = notificationTag(session.id)
       showNotification(t(`notification.${kind}`), {

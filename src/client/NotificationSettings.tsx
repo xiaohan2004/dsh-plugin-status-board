@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState, useSyncExternalStore, type ComponentType, type ReactNode } from 'react'
 import { createTranslate } from '../shared/i18n.ts'
-import { isCompletionUnread, useSessionStatusMap, type UseSessionStatus } from './completion-unread.ts'
+import { isCompletionUnread, useSessionStatusMap, type HiddenCompletionSource, type UseSessionStatus } from './completion-unread.ts'
 import {
   getNotificationPermission, showNotification, supportsAppBadge, writeAppBadge,
   type NoticeKind, type NotificationPreferences,
@@ -288,12 +288,13 @@ export function NotificationSettings({ preferences, store, controls, standalone 
 }
 
 /** Keep the installed web app icon in sync on platforms with an app badge API. */
-export function NotificationBadge({ preferences, store, useSessionStatus }: Props & {
+export function NotificationBadge({ preferences, store, useSessionStatus, hiddenCompletion }: Props & {
   readonly useSessionStatus?: UseSessionStatus | undefined
+  readonly hiddenCompletion?: HiddenCompletionSource | undefined
 }) {
   const settings = useSyncExternalStore(preferences.subscribe, preferences.getSnapshot, preferences.getSnapshot)
   const { sessions } = useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot)
-  const statuses = useSessionStatusMap(useSessionStatus)
+  const statuses = useSessionStatusMap(useSessionStatus, hiddenCompletion)
   const count = sessions.filter(session => session.awaitingDecision || isCompletionUnread(statuses, session.id)).length
   const ownsBadge = useRef(false)
   useEffect(() => {

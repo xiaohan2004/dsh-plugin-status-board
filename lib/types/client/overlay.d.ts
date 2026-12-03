@@ -17,7 +17,7 @@ import { createTranslate } from '../shared/i18n.ts';
 import type { BoardStore } from './store.ts';
 import type { AnswerQuestion } from './QuestionCard.tsx';
 import { type FabPositionStorage } from './fab-geometry.ts';
-import { type UseSessionStatus } from './completion-unread.ts';
+import { type HiddenCompletionSource, type UseSessionStatus } from './completion-unread.ts';
 /**
  * Open/closed state for one disclosure surface.
  *
@@ -67,7 +67,7 @@ export declare function computeDonutArcs(counts: {
  * future shell change), the same tree is rendered as a fixed panel under the
  * row instead of silently disappearing.
  */
-export declare function BoardNavEntry({ tree, store, size, resolveNavigation, useSessionStatus, }: {
+export declare function BoardNavEntry({ tree, store, size, resolveNavigation, useSessionStatus, hiddenCompletion, }: {
     readonly tree: OverlayController;
     readonly store: BoardStore;
     readonly size: number;
@@ -80,6 +80,7 @@ export declare function BoardNavEntry({ tree, store, size, resolveNavigation, us
      * renderer simply has no completion reminders.
      */
     readonly useSessionStatus?: UseSessionStatus | undefined;
+    readonly hiddenCompletion?: HiddenCompletionSource | undefined;
 }): ReactElement;
 /**
  * The floating board (entry ②).
@@ -101,7 +102,7 @@ export declare function BoardNavEntry({ tree, store, size, resolveNavigation, us
  * The panel is a non-modal popover: Escape and an outside press close it, focus
  * moves into it on open and returns to the button on close.
  */
-export declare function BoardOverlay({ controller, store, resolveNavigation, answerQuestion, positionStorage, useSessionStatus, }: {
+export declare function BoardOverlay({ controller, store, resolveNavigation, answerQuestion, positionStorage, useSessionStatus, hiddenCompletion, }: {
     readonly controller: OverlayController;
     readonly store: BoardStore;
     readonly resolveNavigation: () => ((sessionId: string) => void) | undefined;
@@ -110,4 +111,5 @@ export declare function BoardOverlay({ controller, store, resolveNavigation, ans
     readonly positionStorage?: FabPositionStorage | undefined;
     /** The platform's `useSessionStatus` slot hook, when the shell provides it. */
     readonly useSessionStatus?: UseSessionStatus | undefined;
+    readonly hiddenCompletion?: HiddenCompletionSource | undefined;
 }): ReactElement | null;

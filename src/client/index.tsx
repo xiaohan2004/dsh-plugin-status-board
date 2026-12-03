@@ -35,14 +35,14 @@
 import { createElement, Fragment, type ReactElement } from 'react'
 import { LOCALE_NAMESPACE, createTranslate } from '../shared/i18n.ts'
 import { createOverlayController, BoardNavEntry, BoardOverlay } from './overlay.tsx'
-import type { UseSessionStatus } from './completion-unread.ts'
+import { createHiddenCompletionSource, type UseSessionStatus, type VisiblePanelSource } from './completion-unread.ts'
 import type { AnswerQuestion } from './QuestionCard.tsx'
 import type { AnswerBatch } from '../shared/types.ts'
 import { createBoardStore, loadPublishedConfig, type BoardStore, type CollapseStorage } from './store.ts'
 import type { SessionListLike } from './session-source.ts'
 import { createPendingInteractionSource, type UiSessionInteractionSources } from './pending-interactions.ts'
 import { NotificationBadge, NotificationSettings, type NotificationControls } from './NotificationSettings.tsx'
-import { createNotificationPreferences, watchBackgroundNotifications } from './notifications.ts'
+import { createNotificationPreferences, watchSessionNotifications } from './notifications.ts'
 import enFile from '../../locale/en.json'
 import zhFile from '../../locale/zh.json'
 
@@ -173,6 +173,14 @@ export function apply(ctx: ClientContext, getNotificationControls?: () => Notifi
     loadConfig: () => loadPublishedConfig(globalThis.fetch),
   })
   ctx.effect(() => () => store.dispose(), 'status-board: store')
+  const hiddenCompletion = createHiddenCompletionSource(store)
+  ctx.effect(() => hiddenCompletion.start(), 'status-board: hidden completions')
+  ctx.inject(['layout'], layoutCtx => {
+    const layout = layoutCtx.get('layout') as { panelInfo?: VisiblePanelSource } | undefined
+    const panel = layout?.panelInfo
+    if (typeof panel?.getSnapshot !== 'function' || typeof panel.subscribe !== 'function') return
+    layoutCtx.effect(() => hiddenCompletion.connectPanel(panel), 'status-board: visible panel')
+  }, 'status-board: layout')
 
   // ── Navigation ────────────────────────────────────────────────────────────
   // Resolved per render (not captured here): `uiWorkspace` may mount after this
@@ -185,9 +193,9 @@ export function apply(ctx: ClientContext, getNotificationControls?: () => Notifi
   }
 
   const preferences = createNotificationPreferences(storage)
-  ctx.effect(() => watchBackgroundNotifications(store, preferences, id => {
+  ctx.effect(() => watchSessionNotifications(store, preferences, id => {
     resolveNavigation()?.(id)
-  }), 'status-board: background notifications')
+  }, hiddenCompletion.isReplyViewHidden), 'status-board: session notifications')
 
   // ── Slots ─────────────────────────────────────────────────────────────────
   // Two independent entry surfaces:
@@ -211,6 +219,7 @@ export function apply(ctx: ClientContext, getNotificationControls?: () => Notifi
       store,
       size,
       resolveNavigation,
+      hiddenCompletion: hiddenCompletion.source,
       ...(useSessionStatus === undefined ? {} : { useSessionStatus }),
     })
 
@@ -273,11 +282,14 @@ export function apply(ctx: ClientContext, getNotificationControls?: () => Notifi
       store,
       resolveNavigation,
       answerQuestion: resolveAnswer(),
+      hiddenCompletion: hiddenCompletion.source,
       ...(useSessionStatus === undefined ? {} : { useSessionStatus }),
       // The entry's position is a device preference, so it persists beside the
       // collapse state rather than in the plugin config (see docs/adr/0001).
       ...(storage !== undefined ? { positionStorage: storage } : {}),
-    }), createElement(NotificationBadge, { preferences, store, useSessionStatus }))
+    }), createElement(NotificationBadge, {
+      preferences, store, useSessionStatus, hiddenCompletion: hiddenCompletion.source,
+    }))
 
   const NotificationConfig = (): ReactElement => createElement(NotificationSettings, {
     preferences, store, controls: getNotificationControls?.(),

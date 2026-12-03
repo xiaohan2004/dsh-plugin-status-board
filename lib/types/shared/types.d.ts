@@ -70,6 +70,8 @@ export interface SessionSignal {
     readonly workspacePath?: string | undefined;
     /** Whether the Session's Agent is currently working. */
     readonly running: boolean;
+    /** Whether the workspace retains this session in its main conversation seat. Omitted on older Hosts. */
+    readonly retainedByMainView?: boolean | undefined;
     /**
      * Whether the Session has a prompt or continuation that needs the user.
      *

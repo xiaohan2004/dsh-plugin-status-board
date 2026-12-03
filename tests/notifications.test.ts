@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { createNotificationPreferences, watchBackgroundNotifications } from '../src/client/notifications.ts'
+import { createNotificationPreferences, watchSessionNotifications } from '../src/client/notifications.ts'
 import { createPendingInteractionSource } from '../src/client/pending-interactions.ts'
 import { createBoardStore } from '../src/client/store.ts'
 import type { SessionListLike, SessionSummaryLike } from '../src/client/session-source.ts'
@@ -15,6 +15,7 @@ function fixture(initial?: Partial<SessionSummaryLike>, focused = true, location
   let phase: SessionListLike['phase'] = 'ready'
   let present = true
   let row: SessionSummaryLike = { id: 'visible-session', title: 'A session', running: true, ...initial }
+  let other: SessionSummaryLike | undefined
   const pending = createPendingInteractionSource()
   let pendingListener: (() => void) | undefined
   let pendingSnapshot = new Map<string, { kind: string; callId?: string }>()
@@ -26,7 +27,7 @@ function fixture(initial?: Partial<SessionSummaryLike>, focused = true, location
   })
   const state = createBoardStore({
     sessions: { list: {
-      getSnapshot: () => ({ byId: present ? { row } : {}, phase }),
+      getSnapshot: () => ({ byId: present ? { row, ...(other === undefined ? {} : { other }) } : {}, phase }),
       subscribe(fn) { listener = fn; return () => { listener = undefined } },
     } },
     pendingInteractions: pending.face,
@@ -50,13 +51,14 @@ function fixture(initial?: Partial<SessionSummaryLike>, focused = true, location
   vi.stubGlobal('document', doc)
   vi.stubGlobal('window', { focus, location })
   vi.stubGlobal('Notification', FakeNotification)
-  const stop = watchBackgroundNotifications(state, preferences, open)
+  const stop = watchSessionNotifications(state, preferences, open)
   return {
     doc, show, focus, open, preferences,
     stop() { stop(); disconnect?.(); state.dispose() },
     last: () => last,
-    publish(changes: Partial<SessionSummaryLike>) {
+    publish(changes: Partial<SessionSummaryLike>, nextOther = other) {
       row = { ...row, ...changes }
+      other = nextOther
       listener?.()
     },
     list(nextPhase: SessionListLike['phase'], nextPresent = true) {
@@ -74,7 +76,7 @@ function fixture(initial?: Partial<SessionSummaryLike>, focused = true, location
   }
 }
 
-describe('background notifications', () => {
+describe('session notifications', () => {
   it('notifies for the current session once on success without an unread flag', () => {
     const f = fixture()
     f.doc.hasFocus = () => false
@@ -127,6 +129,31 @@ describe('background notifications', () => {
     f.doc.hasFocus = () => false
     f.publish({ title: 'Renamed session' })
     expect(f.show).not.toHaveBeenCalled()
+    f.stop()
+  })
+
+  it('alerts only for the other session when both finish together in the foreground', () => {
+    const f = fixture({ retainedBy: { mainView: 1 } })
+    const other = { id: 'other-session', title: 'Another session', running: true, retainedBy: {} }
+    const projectionValues = { [STATUS_BOARD_TURN_COMPLETION]: 12 }
+    f.publish({}, other)
+    f.publish({ running: false, projectionValues }, { ...other, running: false, projectionValues })
+
+    expect(f.show).toHaveBeenCalledExactlyOnceWith('Completed unread', expect.objectContaining({
+      body: 'Another session',
+    }))
+    f.last()?.onclick?.()
+    expect(f.open).toHaveBeenCalledExactlyOnceWith('other-session')
+
+    f.publish({ retainedBy: {} }, { ...other, running: false, retainedBy: { mainView: 1 }, projectionValues })
+    expect(f.show).toHaveBeenCalledOnce()
+    f.stop()
+  })
+
+  it('alerts for a decision in another session while DSH has focus', () => {
+    const f = fixture({ id: 'other-session', retainedBy: {} })
+    f.question('call-1')
+    expect(f.show).toHaveBeenCalledExactlyOnceWith('Needs my decision', expect.anything())
     f.stop()
   })
 

@@ -2,23 +2,14 @@
  * "Completed but not yet looked at" — the platform's own reminder state.
  *
  * The Harness does not put read state on a session. What it does expose is a
- * client-side status map, published to every slot as the `useSessionStatus`
- * standard prop, whose entries carry `completionUnread`: true when a session
- * finished running, is not the session currently on screen, and has not been
- * opened since. The shipped sidebar draws a green dot for exactly this.
- *
- * Two consequences shape this module:
- *
- * - **We do not invent our own notion of unread.** Reusing the platform map means
- *   the board cannot disagree with the sidebar about what "unread" means, and we
- *   store nothing, so there is no second source of truth to drift.
- * - **It is a reminder, not a category.** The flag is set when a run finishes and
- *   cleared when the session runs again or becomes the main view, so it describes
- *   a moment of attention rather than a property of the session population. That
- *   is why it decorates rows instead of becoming a fourth board (see the ADR).
+ * client-side status map, published to every slot as `useSessionStatus`. The
+ * shell also retains its current conversation when the user switches views or
+ * moves the window to the background. Remember successful completions in
+ * that session until the reply view is visible again or the session reruns.
  *
  * @module dsh-plugin-status-board/client/completion-unread
  */
+import type { BoardStore } from './store.ts';
 /** One session's status as the platform publishes it (only the field we read). */
 export interface SessionStatusLike {
     readonly completionUnread?: boolean | undefined;
@@ -33,6 +24,23 @@ export type SessionStatusMap = ReadonlyMap<string, SessionStatusLike>;
  * on; a structural mirror keeps the plugin buildable on its own.
  */
 export type UseSessionStatus = (selector: (map: SessionStatusMap) => SessionStatusMap) => SessionStatusMap;
+export interface VisiblePanelSource {
+    getSnapshot(): {
+        readonly activePanelId: string | null;
+    };
+    subscribe(listener: () => void): () => void;
+}
+export interface HiddenCompletionSource {
+    getSnapshot(): ReadonlySet<string>;
+    subscribe(listener: () => void): () => void;
+}
+/** Track successful completions in the retained conversation while its reply view is hidden. */
+export declare function createHiddenCompletionSource(store: BoardStore): {
+    source: HiddenCompletionSource;
+    isReplyViewHidden: () => boolean;
+    start(): () => void;
+    connectPanel(current: VisiblePanelSource): () => void;
+};
 /**
  * Read the platform status map, tolerating its absence.
  *
@@ -42,8 +50,9 @@ export type UseSessionStatus = (selector: (map: SessionStatusMap) => SessionStat
  * exactly one in every render.
  *
  * @param useSessionStatus - the hook handed down by the slot, when present.
+ * @param hiddenCompletion - completions observed while the reply view was hidden.
  */
-export declare function useSessionStatusMap(useSessionStatus?: UseSessionStatus | undefined): SessionStatusMap;
+export declare function useSessionStatusMap(useSessionStatus?: UseSessionStatus | undefined, hiddenCompletion?: HiddenCompletionSource): SessionStatusMap;
 /**
  * The map, made available to rows without threading a prop through every layer.
  *

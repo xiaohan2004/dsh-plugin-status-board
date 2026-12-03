@@ -69,6 +69,8 @@ export interface SessionSummaryLike {
   readonly parentId?: string | undefined
   /** Whether the session's agent is currently working. */
   readonly running?: boolean | undefined
+  /** The Shell can retain a session while showing a separate main panel. */
+  readonly retainedBy?: { readonly mainView?: number | undefined } | undefined
   /** A session that has never exchanged a message. */
   readonly blank?: boolean | undefined
   /** Newest activity timestamp, when the snapshot carries one. */
@@ -292,6 +294,10 @@ export function collectSessionSignals(
     const projection = projectionOf(summary, summary.id, list)
     const questions = questionsOf(projection)
     const running = summary.running === true
+    const retention = summary.retainedBy
+    const retainedByMainView = typeof retention === 'object' && retention !== null
+      ? (retention.mainView ?? 0) > 0
+      : undefined
     const needsTurnAttention = projection?.values?.[STATUS_BOARD_TURN_ATTENTION] ?? canContinueManually(projection)
     const completedTurn = projection?.values?.[STATUS_BOARD_TURN_COMPLETION]
     const decisionKeys = questions.map(question => `question:${question.callId}`)
@@ -307,6 +313,7 @@ export function collectSessionSignals(
       title: titleOf(summary, summary.id),
       workspacePath: typeof summary.cwd === 'string' && summary.cwd.length > 0 ? summary.cwd : undefined,
       running,
+      ...(retainedByMainView === undefined ? {} : { retainedByMainView }),
       awaitingDecision: isAwaitingDecision(projection) || pendingInteractions?.has(summary.id) === true ||
         (!running && needsTurnAttention),
       ...(decisionKeys.length === 0 ? {} : { decisionKeys }),

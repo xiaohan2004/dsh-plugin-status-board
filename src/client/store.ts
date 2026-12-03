@@ -355,6 +355,7 @@ function sameState(left: BoardState, right: BoardState): boolean {
     const next = right.sessions[index]
     if (!next || session.id !== next.id || session.title !== next.title ||
       session.running !== next.running || session.awaitingDecision !== next.awaitingDecision ||
+      session.retainedByMainView !== next.retainedByMainView ||
       session.completedTurn !== next.completedTurn ||
       JSON.stringify(session.decisionKeys) !== JSON.stringify(next.decisionKeys)) return false
   }

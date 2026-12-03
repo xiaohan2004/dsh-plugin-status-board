@@ -2,25 +2,17 @@
  * "Completed but not yet looked at" — the platform's own reminder state.
  *
  * The Harness does not put read state on a session. What it does expose is a
- * client-side status map, published to every slot as the `useSessionStatus`
- * standard prop, whose entries carry `completionUnread`: true when a session
- * finished running, is not the session currently on screen, and has not been
- * opened since. The shipped sidebar draws a green dot for exactly this.
- *
- * Two consequences shape this module:
- *
- * - **We do not invent our own notion of unread.** Reusing the platform map means
- *   the board cannot disagree with the sidebar about what "unread" means, and we
- *   store nothing, so there is no second source of truth to drift.
- * - **It is a reminder, not a category.** The flag is set when a run finishes and
- *   cleared when the session runs again or becomes the main view, so it describes
- *   a moment of attention rather than a property of the session population. That
- *   is why it decorates rows instead of becoming a fourth board (see the ADR).
+ * client-side status map, published to every slot as `useSessionStatus`. The
+ * shell also retains its current conversation when the user switches views or
+ * moves the window to the background. Remember successful completions in
+ * that session until the reply view is visible again or the session reruns.
  *
  * @module dsh-plugin-status-board/client/completion-unread
  */
 
-import { createContext, useContext } from 'react'
+import { createContext, useContext, useMemo, useSyncExternalStore } from 'react'
+import { createNoticeTracker, isDshInBackground } from './notifications.ts'
+import type { BoardStore } from './store.ts'
 
 /** One session's status as the platform publishes it (only the field we read). */
 export interface SessionStatusLike {
@@ -41,9 +33,133 @@ export type UseSessionStatus = (selector: (map: SessionStatusMap) => SessionStat
 
 /** What every consumer sees when the composition does not provide the hook. */
 const EMPTY: SessionStatusMap = new Map()
+const EMPTY_IDS: ReadonlySet<string> = new Set()
+const MAIN_SLOT = '[data-slot="main"]'
+const CONVERSATION_TABLIST = '[data-conversation-tabs]'
+const MAIN_REPLY_TAB = `${MAIN_SLOT} ${CONVERSATION_TABLIST} [role="tab"]`
+
+export interface VisiblePanelSource {
+  getSnapshot(): { readonly activePanelId: string | null }
+  subscribe(listener: () => void): () => void
+}
+
+export interface HiddenCompletionSource {
+  getSnapshot(): ReadonlySet<string>
+  subscribe(listener: () => void): () => void
+}
+
+function affectsConversationTabs(record: MutationRecord): boolean {
+  if (!(record.target instanceof Element) || record.target.closest(MAIN_SLOT) === null) return false
+  if (record.type === 'attributes') {
+    return record.target.closest(CONVERSATION_TABLIST) !== null
+  }
+  return [...record.addedNodes, ...record.removedNodes].some(node =>
+    node instanceof Element && (node.matches(CONVERSATION_TABLIST) || node.querySelector(CONVERSATION_TABLIST) !== null),
+  )
+}
+
+/** Track successful completions in the retained conversation while its reply view is hidden. */
+export function createHiddenCompletionSource(store: BoardStore) {
+  const listeners = new Set<() => void>()
+  const track = createNoticeTracker()
+  // The value stays true until the running flag settles after the committed end event.
+  const unreadBySession = new Map<string, boolean>()
+  let panel: VisiblePanelSource | undefined
+  let unread = EMPTY_IDS
+
+  function isReplyViewHidden(): boolean {
+    if (isDshInBackground() || typeof panel?.getSnapshot().activePanelId === 'string') return true
+    // DSH pins the reply tab first. The header omits tab navigation when the
+    // reply is the only view, so a missing tab is treated as visible here.
+    const replyTab = typeof document === 'undefined' ? null : document.querySelector(MAIN_REPLY_TAB)
+    return replyTab?.getAttribute('aria-selected') === 'false'
+  }
+
+  function publish(next: ReadonlySet<string>) {
+    if (unread.size === next.size && [...next].every(id => unread.has(id))) return
+    unread = next
+    for (const listener of listeners) listener()
+  }
+
+  function observe() {
+    const { status, sessions } = store.getSnapshot()
+    if (status !== 'ready') return
+    const hidden = isReplyViewHidden()
+    for (const session of sessions) {
+      const waitingForIdle = unreadBySession.get(session.id)
+      if (waitingForIdle === undefined) continue
+      if ((!hidden && session.retainedByMainView) || (session.running && !waitingForIdle)) {
+        unreadBySession.delete(session.id)
+      } else if (waitingForIdle && !session.running) {
+        unreadBySession.set(session.id, false)
+      }
+    }
+    const notices = track(sessions)
+    if (hidden) {
+      for (const { kind, session } of notices) {
+        if (kind === 'completed' && session.retainedByMainView) {
+          unreadBySession.set(session.id, session.running)
+        }
+      }
+    }
+    publish(new Set(unreadBySession.keys()))
+  }
+
+  const source: HiddenCompletionSource = {
+    getSnapshot: () => unread,
+    subscribe(listener) {
+      listeners.add(listener)
+      return () => { listeners.delete(listener) }
+    },
+  }
+
+  return {
+    source,
+    isReplyViewHidden,
+    start(): () => void {
+      const doc = typeof document === 'undefined' ? undefined : document
+      const win = doc?.defaultView
+      const offStore = store.subscribe(observe)
+      doc?.addEventListener('visibilitychange', observe)
+      win?.addEventListener('blur', observe)
+      win?.addEventListener('focus', observe)
+      const tabObserver = typeof MutationObserver !== 'undefined' && doc?.body
+        ? new MutationObserver(records => {
+          if (records.some(affectsConversationTabs)) observe()
+        })
+        : undefined
+      if (tabObserver !== undefined && doc?.body) {
+        tabObserver.observe(doc.body, { childList: true, subtree: true, attributeFilter: ['aria-selected'] })
+      }
+      observe()
+      return () => {
+        offStore()
+        tabObserver?.disconnect()
+        doc?.removeEventListener('visibilitychange', observe)
+        win?.removeEventListener('blur', observe)
+        win?.removeEventListener('focus', observe)
+        unreadBySession.clear()
+        publish(EMPTY_IDS)
+      }
+    },
+    connectPanel(current: VisiblePanelSource): () => void {
+      panel = current
+      const offPanel = current.subscribe(observe)
+      observe()
+      return () => {
+        offPanel()
+        if (panel === current) panel = undefined
+      }
+    },
+  }
+}
 
 /** Stand-in used when the hook is absent, so the call site stays unconditional. */
 const useNoStatus: UseSessionStatus = () => EMPTY
+const noHiddenCompletion: HiddenCompletionSource = {
+  getSnapshot: () => EMPTY_IDS,
+  subscribe: () => () => {},
+}
 
 /**
  * Read the platform status map, tolerating its absence.
@@ -54,10 +170,21 @@ const useNoStatus: UseSessionStatus = () => EMPTY
  * exactly one in every render.
  *
  * @param useSessionStatus - the hook handed down by the slot, when present.
+ * @param hiddenCompletion - completions observed while the reply view was hidden.
  */
-export function useSessionStatusMap(useSessionStatus?: UseSessionStatus | undefined): SessionStatusMap {
+export function useSessionStatusMap(
+  useSessionStatus?: UseSessionStatus | undefined,
+  hiddenCompletion: HiddenCompletionSource = noHiddenCompletion,
+): SessionStatusMap {
   const hook = useSessionStatus ?? useNoStatus
-  return hook(map => map)
+  const statuses = hook(map => map)
+  const hidden = useSyncExternalStore(hiddenCompletion.subscribe, hiddenCompletion.getSnapshot, hiddenCompletion.getSnapshot)
+  return useMemo(() => {
+    if (hidden.size === 0) return statuses
+    const merged = new Map(statuses)
+    for (const id of hidden) merged.set(id, { ...statuses.get(id), completionUnread: true })
+    return merged
+  }, [hidden, statuses])
 }
 
 /**

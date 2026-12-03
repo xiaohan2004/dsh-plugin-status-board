@@ -65,6 +65,10 @@ export interface SessionSummaryLike {
     readonly parentId?: string | undefined;
     /** Whether the session's agent is currently working. */
     readonly running?: boolean | undefined;
+    /** The Shell can retain a session while showing a separate main panel. */
+    readonly retainedBy?: {
+        readonly mainView?: number | undefined;
+    } | undefined;
     /** A session that has never exchanged a message. */
     readonly blank?: boolean | undefined;
     /** Newest activity timestamp, when the snapshot carries one. */

@@ -30,7 +30,7 @@ export declare function isDshInBackground(): boolean;
 export declare function getNotificationPermission(): NotificationPermission | 'unavailable';
 export declare function canShowNotification(): boolean;
 export declare function showNotification(title: string, options: NotificationOptions, open?: () => void): boolean;
-export declare function watchBackgroundNotifications(store: BoardStore, preferences: NotificationPreferences, openSession: (id: string) => void): () => void;
+export declare function watchSessionNotifications(store: BoardStore, preferences: NotificationPreferences, openSession: (id: string) => void, isReplyViewHidden?: typeof isDshInBackground): () => void;
 export declare function supportsAppBadge(): boolean;
 /** A web app badge is only available on supported, installed app surfaces. */
 export declare function writeAppBadge(count: number): void;
