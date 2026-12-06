@@ -24,8 +24,8 @@
     "badge": "App icon badge",
     "badgeDescription": "Show the count of sessions that need a decision or have unread results.",
     "badgeUnavailable": "This environment does not expose app icon badges.",
-    "returnOnActivate": "Open the alert's session when the window comes back",
-    "returnOnActivateDescription": "On Windows, clicking a notification in the notification center never reaches DSH, so the session does not switch. With this on, returning to the DSH window within 30 seconds of an alert — from the notification center, the tray icon, or the taskbar — counts as that click and opens the session it named. Turn it off to switch only when you click the banner itself.",
+    "returnOnActivate": "Open the session that sent the notification when the window comes back",
+    "returnOnActivateDescription": "On Windows, clicking a notification in the notification center never reaches DSH, so the session does not switch. With this on, returning to the DSH window within 30 seconds of a notification — from the notification center, the tray icon, or the taskbar — counts as that click and opens that session. Turn it off to switch only when you click the banner itself.",
     "returnOnActivateUnavailable": "Only DSH Desktop needs this: a browser tab receives the notification click itself."
   },
   "panel": {
