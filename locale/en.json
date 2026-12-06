@@ -23,7 +23,10 @@
     "unavailable": "This environment cannot send system notifications.",
     "badge": "App icon badge",
     "badgeDescription": "Show the count of sessions that need a decision or have unread results.",
-    "badgeUnavailable": "This environment does not expose app icon badges."
+    "badgeUnavailable": "This environment does not expose app icon badges.",
+    "returnOnActivate": "Switch back on notification click",
+    "returnOnActivateDescription": "Windows stops delivering the click once a banner leaves the screen. DSH Desktop therefore treats returning to the window within 30 seconds of an alert as that click and opens the session it named.",
+    "returnOnActivateUnavailable": "Only DSH Desktop needs this: a browser tab receives the click itself."
   },
   "panel": {
     "title": "Session Status Board",

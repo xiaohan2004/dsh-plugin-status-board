@@ -16,6 +16,32 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
+type Listener = () => void
+
+/** A DOM-like target that records its listeners, so the fixture can activate. */
+function eventTarget<T extends object>(base: T) {
+  const listeners = new Map<string, Set<Listener>>()
+  return {
+    ...base,
+    addEventListener(type: string, listener: Listener) {
+      const set = listeners.get(type) ?? new Set<Listener>()
+      set.add(listener)
+      listeners.set(type, set)
+    },
+    removeEventListener(type: string, listener: Listener) {
+      listeners.get(type)?.delete(listener)
+    },
+    emit(type: string) {
+      for (const listener of [...(listeners.get(type) ?? [])]) listener()
+    },
+    listenerCount(): number {
+      let total = 0
+      for (const set of listeners.values()) total += set.size
+      return total
+    },
+  }
+}
+
 function fixture(initial?: Partial<SessionSummaryLike>, focused = true, location?: Partial<Location>) {
   let listener: (() => void) | undefined
   let phase: SessionListLike['phase'] = 'ready'
@@ -44,25 +70,32 @@ function fixture(initial?: Partial<SessionSummaryLike>, focused = true, location
   const focus = vi.fn()
   const open = vi.fn()
   const raise = vi.fn()
-  const doc = { visibilityState: 'visible', hasFocus: () => focused }
+  const doc = eventTarget({ visibilityState: 'visible' as DocumentVisibilityState, hasFocus: () => focused })
+  const win = eventTarget({ focus, location })
   let last: FakeNotification | undefined
   class FakeNotification {
     static permission: NotificationPermission = 'granted'
     readonly close = vi.fn()
     onclick: (() => void) | undefined
+    onclose: (() => void) | undefined
     constructor(title: string, options: NotificationOptions) {
       show(title, options)
       last = this
     }
   }
   vi.stubGlobal('document', doc)
-  vi.stubGlobal('window', { focus, location })
+  vi.stubGlobal('window', win)
   vi.stubGlobal('Notification', FakeNotification)
-  const stop = watchSessionNotifications(state, preferences, open, undefined, raise)
+  // The activation fallback is a Desktop-shell affordance; the tests that pass
+  // a `dsh-app:` location are the ones that exercise it.
+  const desktop = location?.protocol === 'dsh-app:'
+  const stop = watchSessionNotifications(state, preferences, open, undefined, raise, desktop)
   return {
-    doc, show, focus, open, raise, preferences,
+    doc, win, show, focus, open, raise, preferences,
     stop() { stop(); disconnect?.(); state.dispose() },
     last: () => last,
+    /** Simulate the platform activating the DSH window. */
+    activate() { win.emit('focus') },
     publish(changes: Partial<SessionSummaryLike>, nextOther = other) {
       row = { ...row, ...changes }
       other = nextOther
@@ -98,7 +131,11 @@ describe('session notifications', () => {
     expect(f.focus).toHaveBeenCalledOnce()
     expect(f.raise).toHaveBeenCalledOnce()
     expect(f.open).toHaveBeenCalledExactlyOnceWith('visible-session')
-    expect(f.raise.mock.invocationCallOrder[0]).toBeLessThan(f.open.mock.invocationCallOrder[0] ?? Number.POSITIVE_INFINITY)
+    // The switch is the payload; raising the window is cosmetic and comes after.
+    expect(f.open.mock.invocationCallOrder[0]).toBeLessThan(f.raise.mock.invocationCallOrder[0] ?? Number.POSITIVE_INFINITY)
+    // The toast closes last: a failing close must not be able to eat the click.
+    expect(f.open.mock.invocationCallOrder[0])
+      .toBeLessThan(f.last()?.close.mock.invocationCallOrder[0] ?? Number.POSITIVE_INFINITY)
     f.stop()
   })
 
@@ -262,6 +299,75 @@ describe('session notifications', () => {
     now.mockReturnValue(163_000)
     f.publish(failure)
     expect(f.show).toHaveBeenCalledTimes(2)
+    f.stop()
+  })
+})
+
+describe('desktop notification activation fallback', () => {
+  const DESKTOP = { origin: 'null', protocol: 'dsh-app:', host: 'app' } as Partial<Location>
+  const completion = { [STATUS_BOARD_TURN_COMPLETION]: 12 }
+
+  it('opens the notified session when the window is activated after the banner is gone', () => {
+    const now = vi.spyOn(Date, 'now').mockReturnValue(1_000_000)
+    const f = fixture(undefined, false, DESKTOP)
+    f.publish({ running: false, projectionValues: completion })
+    expect(f.show).toHaveBeenCalledOnce()
+    now.mockReturnValue(1_020_000)
+    f.activate()
+    expect(f.open).toHaveBeenCalledExactlyOnceWith('visible-session')
+    // The window is already in front; nothing has to raise it on this path.
+    expect(f.raise).not.toHaveBeenCalled()
+    // One notice claims one activation.
+    f.activate()
+    expect(f.open).toHaveBeenCalledOnce()
+    f.stop()
+  })
+
+  it('ignores an activation that arrives after the notice window', () => {
+    const now = vi.spyOn(Date, 'now').mockReturnValue(1_000_000)
+    const f = fixture(undefined, false, DESKTOP)
+    f.publish({ running: false, projectionValues: completion })
+    now.mockReturnValue(2_000_000)
+    f.activate()
+    expect(f.open).not.toHaveBeenCalled()
+    f.stop()
+  })
+
+  it('honors the opt-out', () => {
+    const f = fixture(undefined, false, DESKTOP)
+    f.publish({ running: false, projectionValues: completion })
+    f.preferences.set('returnOnActivate', false)
+    f.activate()
+    expect(f.open).not.toHaveBeenCalled()
+    f.stop()
+  })
+
+  it('never arms the fallback outside the desktop shell', () => {
+    const f = fixture(undefined, false)
+    f.publish({ running: false, projectionValues: completion })
+    expect(f.win.listenerCount()).toBe(0)
+    f.activate()
+    expect(f.open).not.toHaveBeenCalled()
+    f.stop()
+  })
+
+  it('does not reopen a notice the banner click already handled', () => {
+    const f = fixture(undefined, false, DESKTOP)
+    f.publish({ running: false, projectionValues: completion })
+    f.last()?.onclick?.()
+    f.activate()
+    expect(f.open).toHaveBeenCalledOnce()
+    f.stop()
+  })
+
+  it('reports a failing switch and still raises the window', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const f = fixture(undefined, false)
+    f.open.mockImplementation(() => { throw new Error('sessions.retain: unknown session') })
+    f.publish({ running: false, projectionValues: completion })
+    expect(() => f.last()?.onclick?.()).not.toThrow()
+    expect(f.raise).toHaveBeenCalledOnce()
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('notification session open failed'), expect.any(Error))
     f.stop()
   })
 })

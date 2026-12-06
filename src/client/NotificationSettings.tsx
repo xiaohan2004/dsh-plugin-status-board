@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState, useSyncExternalStore, type Componen
 import { createTranslate } from '../shared/i18n.ts'
 import { isCompletionUnread, useSessionStatusMap, type HiddenCompletionSource, type UseSessionStatus } from './completion-unread.ts'
 import {
-  getNotificationPermission, requestDesktopFocus, showNotification, supportsAppBadge, writeAppBadge,
+  getNotificationPermission, isDesktopApp, requestDesktopFocus, showNotification, supportsAppBadge, writeAppBadge,
   type NoticeKind, type NotificationPreferences,
 } from './notifications.ts'
 import type { BoardStore } from './store.ts'
@@ -168,6 +168,9 @@ export function NotificationSettings({ preferences, store, controls, standalone 
   const [result, setResult] = useState<{ kind?: NoticeKind; status: 'sent' | 'unavailable' }>()
   const [action, setAction] = useState<NoticeKind | 'enable'>()
   const badgeSupported = supportsAppBadge()
+  // The activation fallback only exists for the Desktop shell, so the switch
+  // reports unavailable elsewhere instead of pretending to do something.
+  const desktop = isDesktopApp()
   const Switch = controls?.Switch ?? FallbackSwitch
   const Button = controls?.Button ?? FallbackButton
 
@@ -275,6 +278,18 @@ export function NotificationSettings({ preferences, store, controls, standalone 
           </section>
         )
       })}
+      <div className="status-board-notifications__section status-board-notifications__row">
+        <div>
+          <h3 className="status-board-notifications__label">{t('notification.returnOnActivate')}</h3>
+          <p className="status-board-notifications__hint">
+            {t(desktop ? 'notification.returnOnActivateDescription' : 'notification.returnOnActivateUnavailable')}
+          </p>
+        </div>
+        <Switch
+          label={t('notification.returnOnActivate')} checked={desktop && settings.returnOnActivate} disabled={!desktop}
+          onChange={checked => preferences.set('returnOnActivate', checked)}
+        />
+      </div>
       <div className="status-board-notifications__section status-board-notifications__row">
         <div>
           <h3 className="status-board-notifications__label">{t('notification.badge')}</h3>

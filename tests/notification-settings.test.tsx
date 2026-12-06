@@ -56,9 +56,12 @@ it('places the settings section after the built-in tabs and reuses DSH controls 
     expect(html).toContain('Test Needs my decision')
     expect(html).toContain('Test Completed unread')
     for (const view of [html, standalone]) {
-      expect(view.match(/data-dsh="switch"/g)).toHaveLength(5)
+      expect(view.match(/data-dsh="switch"/g)).toHaveLength(6)
       expect(view.match(/aria-checked="true"/g)).toHaveLength(4)
       expect(view.match(/data-dsh="button"/g)).toHaveLength(2)
+      // A browser tab delivers the notification click itself, so the desktop
+      // fallback is reported as unavailable rather than offered as a no-op.
+      expect(view).toContain('Only DSH Desktop needs this')
     }
   } finally {
     for (const dispose of disposers.reverse()) dispose()

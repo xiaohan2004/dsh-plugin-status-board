@@ -7,7 +7,19 @@ type NoticePreferences = Readonly<{
     decisionSound: boolean;
     completedSound: boolean;
     badge: boolean;
+    returnOnActivate: boolean;
 }>;
+/**
+ * How long a shown notice may still claim the next window activation.
+ *
+ * Electron on Windows never delivers `click` for a notification the user opens
+ * from the Windows notification center (electron#49002, electron#29461); the
+ * banner has to still be on screen. The app window is activated either way, so
+ * a fresh enough activation is treated as that click. The window bounds the
+ * false positive: coming back to DSH by any other route — the tray icon,
+ * Alt+Tab — inside this window also reopens the session that notified.
+ */
+export declare const NOTICE_ACTIVATION_WINDOW_MS = 30000;
 export declare function createNotificationPreferences(storage?: CollapseStorage): {
     getSnapshot: () => Readonly<{
         decision: boolean;
@@ -15,6 +27,7 @@ export declare function createNotificationPreferences(storage?: CollapseStorage)
         decisionSound: boolean;
         completedSound: boolean;
         badge: boolean;
+        returnOnActivate: boolean;
     }>;
     subscribe(listener: () => void): () => void;
     set(key: keyof NoticePreferences, enabled: boolean): void;
@@ -50,7 +63,7 @@ export declare function requestDesktopFocus(fetchImpl?: typeof fetch | undefined
 export declare function getNotificationPermission(): NotificationPermission | 'unavailable';
 export declare function canShowNotification(): boolean;
 export declare function showNotification(title: string, options: NotificationOptions, open?: () => void): boolean;
-export declare function watchSessionNotifications(store: BoardStore, preferences: NotificationPreferences, openSession: (id: string) => void, isReplyViewHidden?: typeof isDshInBackground, raiseWindow?: () => void): () => void;
+export declare function watchSessionNotifications(store: BoardStore, preferences: NotificationPreferences, openSession: (id: string) => void, isReplyViewHidden?: typeof isDshInBackground, raiseWindow?: () => void, desktop?: boolean): () => void;
 export declare function supportsAppBadge(): boolean;
 /** A web app badge is only available on supported, installed app surfaces. */
 export declare function writeAppBadge(count: number): void;

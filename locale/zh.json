@@ -23,7 +23,10 @@
     "unavailable": "当前环境无法发送系统通知。",
     "badge": "应用图标数字",
     "badgeDescription": "在应用图标上显示待决策和完成未看的会话数。",
-    "badgeUnavailable": "当前环境没有提供应用图标数字提醒。"
+    "badgeUnavailable": "当前环境没有提供应用图标数字提醒。",
+    "returnOnActivate": "点通知后切回会话",
+    "returnOnActivateDescription": "横幅收起后 Windows 不再把点击送到页面。DSH 桌面端因此把「提醒后 30 秒内回到窗口」当作这次点击，直接打开通知所指的会话。",
+    "returnOnActivateUnavailable": "只有 DSH 桌面端需要它：浏览器标签页会自己收到这次点击。"
   },
   "panel": {
     "title": "会话状态看板",

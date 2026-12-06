@@ -4,6 +4,29 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.7.0] — 2026-12-06
+
+### Added
+
+- Switch back to the session that notified you when the DSH Desktop window is
+  brought forward after an alert. Electron on Windows never delivers the `click`
+  of a notification the user opens from the Windows notification center, so the
+  page could not tell that click apart from a click that did arrive; the Desktop
+  shell now treats returning to the window within 30 seconds of a notice as that
+  click. The behavior is a setting, on by default, and only offered in the
+  Desktop shell.
+
+### Fixed
+
+- Switch the session before raising the Desktop window, so a failed navigation
+  no longer leaves the window in front with nothing selected.
+- Report a failed session switch, window raise, or notification click on the
+  console instead of swallowing it: the platform dispatches that handler, so the
+  previous code could fail without any trace.
+- Keep the shown notification object referenced while it is on screen. An
+  unreferenced notification can be collected together with its click handler.
+- Close the toast after running the action rather than before it.
+
 ## [0.6.5] — 2026-12-03
 
 ### Fixed
