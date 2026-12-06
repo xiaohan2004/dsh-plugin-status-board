@@ -38,6 +38,16 @@ const DEFAULTS: NoticePreferences = {
  */
 export const NOTICE_ACTIVATION_WINDOW_MS = 30_000
 
+/**
+ * How long an activation waits before it claims a notice.
+ *
+ * Coming back on purpose — Alt+Tab, the taskbar, the tray, or a click into the
+ * window — lands input in the page within milliseconds of the activation. A
+ * notification click does not, because that click was spent on the toast. The
+ * gap separates the two without a delay anyone would notice.
+ */
+export const NOTICE_ACTIVATION_INPUT_GRACE_MS = 350
+
 /** Upper bound on retained notification objects; tags make this per session. */
 const LIVE_NOTICE_LIMIT = 32
 
@@ -340,15 +350,46 @@ export function watchSessionNotifications(
 
   // Both a banner click and a click on the Windows notification center activate
   // the app window; only the banner one also reaches the page. An activation
-  // that follows a fresh notice is therefore treated as that click.
+  // that follows a fresh notice is therefore treated as that click — but only
+  // once the page has stayed quiet long enough to rule out a return on purpose.
+  let claiming: ReturnType<typeof setTimeout> | undefined
+
+  const releaseClaim = (): void => {
+    if (claiming !== undefined) {
+      clearTimeout(claiming)
+      claiming = undefined
+    }
+  }
+
+  /**
+   * Any input in the page means the user is here and working, so the notice
+   * loses its claim — otherwise coming back to continue in another session and
+   * leaving again would switch the conversation on the next activation.
+   */
+  const onInput = (): void => {
+    releaseClaim()
+    pending = undefined
+  }
+
   const activate = (): void => {
     if (!active) return
     const notice = pending
     if (notice === undefined) return
-    pending = undefined
-    if (!preferences.getSnapshot().returnOnActivate) return
-    if (Date.now() - notice.shownAt > NOTICE_ACTIVATION_WINDOW_MS) return
-    openQuietly(notice.sessionId)
+    if (claiming !== undefined) return
+    if (!preferences.getSnapshot().returnOnActivate) {
+      pending = undefined
+      return
+    }
+    if (Date.now() - notice.shownAt > NOTICE_ACTIVATION_WINDOW_MS) {
+      pending = undefined
+      return
+    }
+    claiming = setTimeout(() => {
+      claiming = undefined
+      if (!active || pending !== notice) return
+      pending = undefined
+      openQuietly(notice.sessionId)
+    }, NOTICE_ACTIVATION_INPUT_GRACE_MS)
   }
   const onVisibilityChange = (): void => {
     if (typeof document === 'undefined' || document.visibilityState !== 'visible') return
@@ -358,6 +399,10 @@ export function watchSessionNotifications(
   if (listening) {
     window.addEventListener('focus', activate)
     document.addEventListener('visibilitychange', onVisibilityChange)
+    window.addEventListener('pointerdown', onInput)
+    window.addEventListener('keydown', onInput)
+    window.addEventListener('keyup', onInput)
+    window.addEventListener('wheel', onInput)
   }
 
   const observe = () => {
@@ -396,10 +441,15 @@ export function watchSessionNotifications(
   return () => {
     active = false
     pending = undefined
+    releaseClaim()
     unsubscribe()
     if (listening) {
       window.removeEventListener('focus', activate)
       document.removeEventListener('visibilitychange', onVisibilityChange)
+      window.removeEventListener('pointerdown', onInput)
+      window.removeEventListener('keydown', onInput)
+      window.removeEventListener('keyup', onInput)
+      window.removeEventListener('wheel', onInput)
     }
   }
 }

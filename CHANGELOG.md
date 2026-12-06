@@ -4,6 +4,16 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.7.3] — 2026-12-06
+
+### Fixed
+
+- Stop the desktop return-on-activation fallback from taking over a window the
+  user brought forward on purpose. The switch now waits 350 ms for input in the
+  page — a click, wheel, or key — and drops its claim when one arrives, so
+  coming back to keep working in another session stays where it was. A system
+  notification click leaves the page quiet and still switches.
+
 ## [0.7.2] — 2026-12-06
 
 ### Changed

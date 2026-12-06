@@ -20,6 +20,15 @@ type NoticePreferences = Readonly<{
  * Alt+Tab — inside this window also reopens the session that notified.
  */
 export declare const NOTICE_ACTIVATION_WINDOW_MS = 30000;
+/**
+ * How long an activation waits before it claims a notice.
+ *
+ * Coming back on purpose — Alt+Tab, the taskbar, the tray, or a click into the
+ * window — lands input in the page within milliseconds of the activation. A
+ * notification click does not, because that click was spent on the toast. The
+ * gap separates the two without a delay anyone would notice.
+ */
+export declare const NOTICE_ACTIVATION_INPUT_GRACE_MS = 350;
 export declare function createNotificationPreferences(storage?: CollapseStorage): {
     getSnapshot: () => Readonly<{
         decision: boolean;

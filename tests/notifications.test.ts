@@ -12,6 +12,7 @@ import { STATUS_BOARD_FOCUS_PATH } from '../src/shared/route.ts'
 import { STATUS_BOARD_TURN_ATTENTION, STATUS_BOARD_TURN_COMPLETION } from '../src/shared/turn-attention.ts'
 
 afterEach(() => {
+  vi.useRealTimers()
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
 })
@@ -308,27 +309,47 @@ describe('desktop notification activation fallback', () => {
   const completion = { [STATUS_BOARD_TURN_COMPLETION]: 12 }
 
   it('opens the notified session when the window is activated after the banner is gone', () => {
-    const now = vi.spyOn(Date, 'now').mockReturnValue(1_000_000)
+    vi.useFakeTimers()
     const f = fixture(undefined, false, DESKTOP)
     f.publish({ running: false, projectionValues: completion })
     expect(f.show).toHaveBeenCalledOnce()
-    now.mockReturnValue(1_020_000)
+    vi.advanceTimersByTime(20_000)
     f.activate()
+    // The switch waits out the input grace so a return on purpose can cancel it.
+    expect(f.open).not.toHaveBeenCalled()
+    vi.advanceTimersByTime(400)
     expect(f.open).toHaveBeenCalledExactlyOnceWith('visible-session')
     // The window is already in front; nothing has to raise it on this path.
     expect(f.raise).not.toHaveBeenCalled()
     // One notice claims one activation.
     f.activate()
+    vi.advanceTimersByTime(400)
     expect(f.open).toHaveBeenCalledOnce()
     f.stop()
   })
 
-  it('ignores an activation that arrives after the notice window', () => {
-    const now = vi.spyOn(Date, 'now').mockReturnValue(1_000_000)
+  it('does not switch when the user comes back to keep working', () => {
+    vi.useFakeTimers()
     const f = fixture(undefined, false, DESKTOP)
     f.publish({ running: false, projectionValues: completion })
-    now.mockReturnValue(2_000_000)
     f.activate()
+    f.win.emit('pointerdown')
+    vi.advanceTimersByTime(1_000)
+    expect(f.open).not.toHaveBeenCalled()
+    // That return consumed the notice, so a later activation must not take it.
+    f.activate()
+    vi.advanceTimersByTime(1_000)
+    expect(f.open).not.toHaveBeenCalled()
+    f.stop()
+  })
+
+  it('ignores an activation that arrives after the notice window', () => {
+    vi.useFakeTimers()
+    const f = fixture(undefined, false, DESKTOP)
+    f.publish({ running: false, projectionValues: completion })
+    vi.advanceTimersByTime(31_000)
+    f.activate()
+    vi.advanceTimersByTime(1_000)
     expect(f.open).not.toHaveBeenCalled()
     f.stop()
   })
