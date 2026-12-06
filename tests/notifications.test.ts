@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   createNotificationPreferences,
   isDesktopApp,
+  readNoticeActivity,
   requestDesktopFocus,
   watchSessionNotifications,
 } from '../src/client/notifications.ts'
@@ -86,6 +87,12 @@ function fixture(initial?: Partial<SessionSummaryLike>, focused = true, location
   }
   vi.stubGlobal('document', doc)
   vi.stubGlobal('window', win)
+  const saved = new Map<string, string>()
+  vi.stubGlobal('localStorage', {
+    getItem: (key: string) => saved.get(key) ?? null,
+    setItem: (key: string, value: string) => { saved.set(key, value) },
+    removeItem: (key: string) => { saved.delete(key) },
+  })
   vi.stubGlobal('Notification', FakeNotification)
   // The activation fallback is a Desktop-shell affordance; the tests that pass
   // a `dsh-app:` location are the ones that exercise it.
@@ -388,8 +395,30 @@ describe('desktop notification activation fallback', () => {
     f.publish({ running: false, projectionValues: completion })
     expect(() => f.last()?.onclick?.()).not.toThrow()
     expect(f.raise).toHaveBeenCalledOnce()
-    expect(warn).toHaveBeenCalledWith(expect.stringContaining('notification session open failed'), expect.any(Error))
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('notification click failed'), expect.any(Error))
     f.stop()
+  })
+})
+
+describe('notification click diagnostics', () => {
+  const completion = { [STATUS_BOARD_TURN_COMPLETION]: 12 }
+
+  it('records that a click reached the page and switched', () => {
+    const f = fixture(undefined, false)
+    f.publish({ running: false, projectionValues: completion })
+    f.last()?.onclick?.()
+    expect(readNoticeActivity()).toMatchObject({ ok: true })
+    f.stop()
+  })
+
+  it('records a click that could no longer switch because the page was replaced', () => {
+    const f = fixture(undefined, false)
+    f.publish({ running: false, projectionValues: completion })
+    const notice = f.last()
+    f.stop()
+    notice?.onclick?.()
+    expect(readNoticeActivity()).toMatchObject({ ok: false })
+    expect(readNoticeActivity()?.error).toContain('reloaded')
   })
 })
 

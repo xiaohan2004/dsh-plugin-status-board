@@ -51,6 +51,61 @@ export const NOTICE_ACTIVATION_INPUT_GRACE_MS = 350
 /** Upper bound on retained notification objects; tags make this per session. */
 const LIVE_NOTICE_LIMIT = 32
 
+/** Where the last delivered notification click is remembered, for support. */
+const ACTIVITY_KEY = 'dsh-plugin-status-board.notice-activity.v1'
+
+/** What the page observed the last time a notification was clicked. */
+export interface NoticeActivity {
+  /** Epoch milliseconds of the click. */
+  readonly at: number
+  /** Whether the click led to a session switch. */
+  readonly ok: boolean
+  /** Why the switch did not happen, when it did not. */
+  readonly error?: string
+}
+
+/**
+ * Record that a notification click reached the page.
+ *
+ * A click that never arrives and a click that fails look identical from the
+ * outside — the window opens, the session stays put. This marker is what tells
+ * them apart afterwards: the settings page shows it, so "clicking does nothing"
+ * can be answered with evidence instead of another guess. Diagnostics must never
+ * break the click, so every failure here is swallowed.
+ *
+ * @param failure - the throw that stopped the switch, or `undefined` on success.
+ * @param at - click timestamp, injectable for tests.
+ */
+export function recordNoticeActivity(failure?: unknown, at = Date.now()): void {
+  try {
+    const value: NoticeActivity = {
+      at,
+      ok: failure === undefined,
+      ...(failure === undefined ? {} : { error: failure instanceof Error ? failure.message : String(failure) }),
+    }
+    globalThis.localStorage?.setItem(ACTIVITY_KEY, JSON.stringify(value))
+  } catch {
+    // Restricted storage or a disposed page: the click still runs.
+  }
+}
+
+/** Read the last recorded click, or `undefined` when none was ever observed. */
+export function readNoticeActivity(): NoticeActivity | undefined {
+  try {
+    const raw = globalThis.localStorage?.getItem(ACTIVITY_KEY)
+    if (typeof raw !== 'string') return undefined
+    const parsed = JSON.parse(raw) as Partial<NoticeActivity> | null
+    if (parsed === null || typeof parsed.at !== 'number') return undefined
+    return {
+      at: parsed.at,
+      ok: parsed.ok === true,
+      ...(typeof parsed.error === 'string' ? { error: parsed.error } : {}),
+    }
+  } catch {
+    return undefined
+  }
+}
+
 export function createNotificationPreferences(storage?: CollapseStorage) {
   const listeners = new Set<() => void>()
   let value = DEFAULTS
@@ -263,6 +318,9 @@ export function showNotification(title: string, options: NotificationOptions, op
         } catch (error) {
           failure = error
         }
+        // Recorded before anything cosmetic: this is the fact the settings page
+        // reports, and only the click can produce it.
+        recordNoticeActivity(failure)
         try {
           window.focus()
         } catch {
@@ -424,14 +482,21 @@ export function watchSessionNotifications(
         ...(tag === undefined ? {} : { tag }),
         silent: !sound,
       }, () => {
-        if (!active) return
+        // A page reload between showing and clicking leaves a handler that can
+        // only pretend to work; say so instead of switching nothing quietly.
+        if (!active) throw new Error('the page reloaded while this notification was on screen')
         // The click itself proves delivery, so the activation fallback must not
         // fire a second time when the click also brings the window forward.
         pending = undefined
-        openQuietly(session.id)
-        // Raise afterwards: bringing the window forward is cosmetic, and the
-        // session must still switch when only this step fails.
-        raiseQuietly()
+        try {
+          // Recorded and reported by showNotification: a throw here is the only
+          // way the settings page learns that the click did not switch.
+          openSession(session.id)
+        } finally {
+          // Raising afterwards is cosmetic, and must still happen when the
+          // switch failed.
+          raiseQuietly()
+        }
       })
       if (shown && desktop) pending = { sessionId: session.id, shownAt: Date.now() }
     }

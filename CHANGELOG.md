@@ -4,6 +4,20 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.7.4] — 2026-12-06
+
+### Added
+
+- Show in the notification settings when this page last received a notification
+  click, and whether that click switched the session. A click that never arrives
+  and a click that fails look identical from the outside — the window opens and
+  the session stays put — so this line separates them without opening a console.
+
+### Fixed
+
+- Report a click that arrives for a notification shown before the page was
+  reloaded, instead of returning silently and doing nothing.
+
 ## [0.7.3] — 2026-12-06
 
 ### Fixed

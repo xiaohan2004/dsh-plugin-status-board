@@ -29,6 +29,30 @@ export declare const NOTICE_ACTIVATION_WINDOW_MS = 30000;
  * gap separates the two without a delay anyone would notice.
  */
 export declare const NOTICE_ACTIVATION_INPUT_GRACE_MS = 350;
+/** What the page observed the last time a notification was clicked. */
+export interface NoticeActivity {
+    /** Epoch milliseconds of the click. */
+    readonly at: number;
+    /** Whether the click led to a session switch. */
+    readonly ok: boolean;
+    /** Why the switch did not happen, when it did not. */
+    readonly error?: string;
+}
+/**
+ * Record that a notification click reached the page.
+ *
+ * A click that never arrives and a click that fails look identical from the
+ * outside — the window opens, the session stays put. This marker is what tells
+ * them apart afterwards: the settings page shows it, so "clicking does nothing"
+ * can be answered with evidence instead of another guess. Diagnostics must never
+ * break the click, so every failure here is swallowed.
+ *
+ * @param failure - the throw that stopped the switch, or `undefined` on success.
+ * @param at - click timestamp, injectable for tests.
+ */
+export declare function recordNoticeActivity(failure?: unknown, at?: number): void;
+/** Read the last recorded click, or `undefined` when none was ever observed. */
+export declare function readNoticeActivity(): NoticeActivity | undefined;
 export declare function createNotificationPreferences(storage?: CollapseStorage): {
     getSnapshot: () => Readonly<{
         decision: boolean;

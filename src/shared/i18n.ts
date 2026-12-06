@@ -44,6 +44,9 @@ export interface LocaleFile {
     readonly returnOnActivate: string
     readonly returnOnActivateDescription: string
     readonly returnOnActivateUnavailable: string
+    /** Evidence line: the last notification click this page received. */
+    readonly lastClick: string
+    readonly lastClickFailed: string
   }
   readonly panel: {
     readonly title: string

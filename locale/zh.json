@@ -26,7 +26,9 @@
     "badgeUnavailable": "当前环境没有提供应用图标数字提醒。",
     "returnOnActivate": "回到窗口时打开发送通知的会话",
     "returnOnActivateDescription": "Windows 上从「通知中心」点开通知时，这次点击送不到 DSH，会话不会切换。开启后，通知弹出 30 秒内你回到 DSH 窗口（从通知中心、托盘图标或任务栏回来都算），就当作点了这条通知，直接打开该会话；关掉后只有点屏幕上的通知横幅才会切换。",
-    "returnOnActivateUnavailable": "只有 DSH 桌面端需要它：浏览器标签页能自己收到通知的点击。"
+    "returnOnActivateUnavailable": "只有 DSH 桌面端需要它：浏览器标签页能自己收到通知的点击。",
+    "lastClick": "最近一次收到通知点击：{time}",
+    "lastClickFailed": "但没有切换成功：{message}"
   },
   "panel": {
     "title": "会话状态看板",

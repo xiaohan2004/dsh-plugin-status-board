@@ -2,8 +2,8 @@ import { useEffect, useId, useRef, useState, useSyncExternalStore, type Componen
 import { createTranslate } from '../shared/i18n.ts'
 import { isCompletionUnread, useSessionStatusMap, type HiddenCompletionSource, type UseSessionStatus } from './completion-unread.ts'
 import {
-  getNotificationPermission, isDesktopApp, requestDesktopFocus, showNotification, supportsAppBadge, writeAppBadge,
-  type NoticeKind, type NotificationPreferences,
+  getNotificationPermission, isDesktopApp, readNoticeActivity, requestDesktopFocus, showNotification, supportsAppBadge,
+  writeAppBadge, type NoticeActivity, type NoticeKind, type NotificationPreferences,
 } from './notifications.ts'
 import type { BoardStore } from './store.ts'
 
@@ -165,6 +165,7 @@ export function NotificationSettings({ preferences, store, controls, standalone 
   const t = createTranslate(locale)
   const titleId = useId()
   const [permission, setPermission] = useState(getNotificationPermission)
+  const [activity, setActivity] = useState<NoticeActivity | undefined>(readNoticeActivity)
   const [result, setResult] = useState<{ kind?: NoticeKind; status: 'sent' | 'unavailable' }>()
   const [action, setAction] = useState<NoticeKind | 'enable'>()
   const badgeSupported = supportsAppBadge()
@@ -175,7 +176,12 @@ export function NotificationSettings({ preferences, store, controls, standalone 
   const Button = controls?.Button ?? FallbackButton
 
   useEffect(() => {
-    const refreshPermission = () => setPermission(getNotificationPermission())
+    const refreshPermission = () => {
+      setPermission(getNotificationPermission())
+      // The click that this page reports happens outside it, so re-read the
+      // marker whenever the page is looked at again.
+      setActivity(readNoticeActivity())
+    }
     window.addEventListener('focus', refreshPermission)
     document.addEventListener('visibilitychange', refreshPermission)
     return () => {
@@ -234,6 +240,15 @@ export function NotificationSettings({ preferences, store, controls, standalone 
         )}
         {result?.kind === undefined && result?.status === 'unavailable' && (
           <p className="status-board-notifications__hint" role="status">{t('notification.unavailable')}</p>
+        )}
+        {activity !== undefined && (
+          <p
+            className="status-board-notifications__hint status-board-notifications__result"
+            data-status={activity.ok ? 'sent' : 'denied'} role="status"
+          >
+            {t('notification.lastClick', { time: new Date(activity.at).toLocaleTimeString() })}
+            {activity.ok || activity.error === undefined ? '' : ` ${t('notification.lastClickFailed', { message: activity.error })}`}
+          </p>
         )}
       </header>
       {KINDS.map(kind => {
