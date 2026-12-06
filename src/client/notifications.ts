@@ -11,7 +11,6 @@ type NoticePreferences = Readonly<{
   decisionSound: boolean
   completedSound: boolean
   badge: boolean
-  returnOnActivate: boolean
 }>
 
 const PREFERENCE_KEY = 'dsh-plugin-status-board.notifications.v1'
@@ -23,87 +22,6 @@ const DEFAULTS: NoticePreferences = {
   decisionSound: true,
   completedSound: true,
   badge: true,
-  returnOnActivate: true,
-}
-
-/**
- * How long a shown notice may still claim the next window activation.
- *
- * Electron on Windows never delivers `click` for a notification the user opens
- * from the Windows notification center (electron#49002, electron#29461); the
- * banner has to still be on screen. The app window is activated either way, so
- * a fresh enough activation is treated as that click. The window bounds the
- * false positive: coming back to DSH by any other route — the tray icon,
- * Alt+Tab — inside this window also reopens the session that notified.
- */
-export const NOTICE_ACTIVATION_WINDOW_MS = 30_000
-
-/**
- * How long an activation waits before it claims a notice.
- *
- * Coming back on purpose — Alt+Tab, the taskbar, the tray, or a click into the
- * window — lands input in the page within milliseconds of the activation. A
- * notification click does not, because that click was spent on the toast. The
- * gap separates the two without a delay anyone would notice.
- */
-export const NOTICE_ACTIVATION_INPUT_GRACE_MS = 350
-
-/** Upper bound on retained notification objects; tags make this per session. */
-const LIVE_NOTICE_LIMIT = 32
-
-/** Where the last delivered notification click is remembered, for support. */
-const ACTIVITY_KEY = 'dsh-plugin-status-board.notice-activity.v1'
-
-/** What the page observed the last time a notification was clicked. */
-export interface NoticeActivity {
-  /** Epoch milliseconds of the click. */
-  readonly at: number
-  /** Whether the click led to a session switch. */
-  readonly ok: boolean
-  /** Why the switch did not happen, when it did not. */
-  readonly error?: string
-}
-
-/**
- * Record that a notification click reached the page.
- *
- * A click that never arrives and a click that fails look identical from the
- * outside — the window opens, the session stays put. This marker is what tells
- * them apart afterwards: the settings page shows it, so "clicking does nothing"
- * can be answered with evidence instead of another guess. Diagnostics must never
- * break the click, so every failure here is swallowed.
- *
- * @param failure - the throw that stopped the switch, or `undefined` on success.
- * @param at - click timestamp, injectable for tests.
- */
-export function recordNoticeActivity(failure?: unknown, at = Date.now()): void {
-  try {
-    const value: NoticeActivity = {
-      at,
-      ok: failure === undefined,
-      ...(failure === undefined ? {} : { error: failure instanceof Error ? failure.message : String(failure) }),
-    }
-    globalThis.localStorage?.setItem(ACTIVITY_KEY, JSON.stringify(value))
-  } catch {
-    // Restricted storage or a disposed page: the click still runs.
-  }
-}
-
-/** Read the last recorded click, or `undefined` when none was ever observed. */
-export function readNoticeActivity(): NoticeActivity | undefined {
-  try {
-    const raw = globalThis.localStorage?.getItem(ACTIVITY_KEY)
-    if (typeof raw !== 'string') return undefined
-    const parsed = JSON.parse(raw) as Partial<NoticeActivity> | null
-    if (parsed === null || typeof parsed.at !== 'number') return undefined
-    return {
-      at: parsed.at,
-      ok: parsed.ok === true,
-      ...(typeof parsed.error === 'string' ? { error: parsed.error } : {}),
-    }
-  } catch {
-    return undefined
-  }
 }
 
 export function createNotificationPreferences(storage?: CollapseStorage) {
@@ -118,7 +36,6 @@ export function createNotificationPreferences(storage?: CollapseStorage) {
         decisionSound: saved.decisionSound !== false,
         completedSound: saved.completedSound !== false,
         badge: saved.badge !== false,
-        returnOnActivate: saved.returnOnActivate !== false,
       }
     }
   } catch {
@@ -262,88 +179,31 @@ export function canShowNotification(): boolean {
   return getNotificationPermission() === 'granted'
 }
 
-/**
- * Report a failed notification action.
- *
- * These run inside a `click` handler the platform dispatches, so an exception
- * would otherwise vanish: the user sees the window come forward and the session
- * stay put, and nothing explains it. The prefix matches the locale loader's so
- * both are greppable in the console.
- */
-function reportNoticeFailure(action: string, error: unknown): void {
-  console.warn(`[dsh-plugin-status-board] notification ${action} failed:`, error)
-}
-
-/** Shown notification objects, so their `click` handler outlives this call. */
-const liveNotices = new Map<string, Notification>()
-let untaggedNotices = 0
-
-/**
- * Retain one shown notification.
- *
- * A `Notification` left without a reference can be collected while its toast is
- * still on screen, and the `click` listener goes with it — the exact shape of a
- * "clicking does nothing" report. Entries are bounded because a platform may
- * keep a dismissed toast in its center without ever firing `close`.
- *
- * @returns a disposer that forgets this notification.
- */
-function retainNotice(key: string, notice: Notification): () => void {
-  liveNotices.set(key, notice)
-  const forget = (): void => {
-    if (liveNotices.get(key) === notice) liveNotices.delete(key)
-  }
-  if (liveNotices.size > LIVE_NOTICE_LIMIT) {
-    const oldest = liveNotices.keys().next()
-    if (oldest.done !== true) liveNotices.delete(oldest.value)
-  }
-  return forget
-}
-
-export function showNotification(title: string, options: NotificationOptions, open?: () => void): boolean {
-  if (!canShowNotification()) return false
+export function showNotification(title: string, options: NotificationOptions, open?: () => void): Notification | undefined {
+  if (!canShowNotification()) return undefined
   try {
     const notice = new Notification(title, options)
-    untaggedNotices += 1
-    const key = typeof options.tag === 'string' && options.tag.length > 0 ? options.tag : `#${untaggedNotices}`
-    const forget = retainNotice(key, notice)
-    notice.onclose = forget
     if (open !== undefined) {
       notice.onclick = () => {
-        // The action runs first: a failing `focus` or `close` must not be able
-        // to swallow the click the user meant.
-        let failure: unknown
         try {
           open()
-        } catch (error) {
-          failure = error
+        } finally {
+          try {
+            window.focus()
+          } finally {
+            notice.close()
+          }
         }
-        // Recorded before anything cosmetic: this is the fact the settings page
-        // reports, and only the click can produce it.
-        recordNoticeActivity(failure)
-        try {
-          window.focus()
-        } catch {
-          // A hidden Desktop window cannot focus itself; the Host raises it.
-        }
-        try {
-          notice.close()
-        } catch {
-          // Already dismissed by the platform.
-        }
-        forget()
-        if (failure !== undefined) reportNoticeFailure('click', failure)
       }
     }
-    return true
+    return notice
   } catch {
-    return false
+    return undefined
   }
 }
 
 function notificationTag(sessionId: string): string | undefined {
-  const location = typeof window === 'undefined' ? undefined : window.location
-  const origin = location?.protocol === 'dsh-app:' ? `dsh-app://${location.host}` : location?.origin ?? ''
+  const origin = (typeof window === 'undefined' ? undefined : window.location?.origin) ?? ''
   // Chromium passes n#<origin>#<tag> to Windows.
   const budget = WINDOWS_TOAST_TAG_LIMIT - origin.length - 'n##'.length
   const tag = `dsh-status-board:${sessionId}`
@@ -360,109 +220,17 @@ function notificationTag(sessionId: string): string | undefined {
   return prefix + suffix
 }
 
-/**
- * One shown notice that may still claim the next window activation.
- *
- * Only the Desktop shell records this: a browser tab already receives the
- * notification click, so there is nothing to compensate for there, and the
- * fallback is a guess that only earns its risk where the click is provably lost.
- */
-interface PendingNotice {
-  readonly sessionId: string
-  readonly shownAt: number
-}
-
 export function watchSessionNotifications(
   store: BoardStore,
   preferences: NotificationPreferences,
   openSession: (id: string) => void,
   isReplyViewHidden = isDshInBackground,
   raiseWindow: () => void = requestDesktopFocus,
-  desktop: boolean = isDesktopApp(),
 ): () => void {
   const track = createNoticeTracker()
+  const desktop = isDesktopApp()
+  const desktopNotices = new Map<string, Notification>()
   let active = true
-  let pending: PendingNotice | undefined
-
-  /**
-   * Open a session without letting a throw escape the platform's event
-   * dispatch. DSH throws `sessions.retain: unknown session` for a session that
-   * disappeared between the toast and the click; that must stay visible in the
-   * console instead of reading as "the click did nothing".
-   */
-  const openQuietly = (sessionId: string): void => {
-    try {
-      openSession(sessionId)
-    } catch (error) {
-      reportNoticeFailure('session open', error)
-    }
-  }
-
-  const raiseQuietly = (): void => {
-    try {
-      raiseWindow()
-    } catch (error) {
-      reportNoticeFailure('window raise', error)
-    }
-  }
-
-  // Both a banner click and a click on the Windows notification center activate
-  // the app window; only the banner one also reaches the page. An activation
-  // that follows a fresh notice is therefore treated as that click — but only
-  // once the page has stayed quiet long enough to rule out a return on purpose.
-  let claiming: ReturnType<typeof setTimeout> | undefined
-
-  const releaseClaim = (): void => {
-    if (claiming !== undefined) {
-      clearTimeout(claiming)
-      claiming = undefined
-    }
-  }
-
-  /**
-   * Any input in the page means the user is here and working, so the notice
-   * loses its claim — otherwise coming back to continue in another session and
-   * leaving again would switch the conversation on the next activation.
-   */
-  const onInput = (): void => {
-    releaseClaim()
-    pending = undefined
-  }
-
-  const activate = (): void => {
-    if (!active) return
-    const notice = pending
-    if (notice === undefined) return
-    if (claiming !== undefined) return
-    if (!preferences.getSnapshot().returnOnActivate) {
-      pending = undefined
-      return
-    }
-    if (Date.now() - notice.shownAt > NOTICE_ACTIVATION_WINDOW_MS) {
-      pending = undefined
-      return
-    }
-    claiming = setTimeout(() => {
-      claiming = undefined
-      if (!active || pending !== notice) return
-      pending = undefined
-      openQuietly(notice.sessionId)
-    }, NOTICE_ACTIVATION_INPUT_GRACE_MS)
-  }
-  const onVisibilityChange = (): void => {
-    if (typeof document === 'undefined' || document.visibilityState !== 'visible') return
-    activate()
-  }
-  const listening = desktop && typeof window !== 'undefined' && typeof document !== 'undefined'
-  if (listening) {
-    window.addEventListener('focus', activate)
-    document.addEventListener('visibilitychange', onVisibilityChange)
-    window.addEventListener('pointerdown', onInput)
-    window.addEventListener('keydown', onInput)
-    window.addEventListener('keyup', onInput)
-    window.addEventListener('wheel', onInput)
-  }
-
   const observe = () => {
     const { status, sessions, locale } = store.getSnapshot()
     const notices = track(status === 'ready' ? sessions : undefined)
@@ -476,46 +244,41 @@ export function watchSessionNotifications(
       // could belong to this session, so keep foreground notifications quiet.
       if (!replyViewHidden && session.retainedByMainView !== false) continue
       const sound = kind === 'decision' ? enabled.decisionSound : enabled.completedSound
-      const tag = notificationTag(session.id)
-      const shown = showNotification(t(`notification.${kind}`), {
+      // Chromium gives untagged banners distinct IDs. Reusing a tag can let
+      // the previous banner's close event remove the new click listener.
+      const tag = desktop ? undefined : notificationTag(session.id)
+      const notice = showNotification(t(`notification.${kind}`), {
         body: session.title,
         ...(tag === undefined ? {} : { tag }),
         silent: !sound,
       }, () => {
-        // A page reload between showing and clicking leaves a handler that can
-        // only pretend to work; say so instead of switching nothing quietly.
-        if (!active) throw new Error('the page reloaded while this notification was on screen')
-        // The click itself proves delivery, so the activation fallback must not
-        // fire a second time when the click also brings the window forward.
-        pending = undefined
-        try {
-          // Recorded and reported by showNotification: a throw here is the only
-          // way the settings page learns that the click did not switch.
-          openSession(session.id)
-        } finally {
-          // Raising afterwards is cosmetic, and must still happen when the
-          // switch failed.
-          raiseQuietly()
-        }
+        if (!active) return
+        openSession(session.id)
+        raiseWindow()
       })
-      if (shown && desktop) pending = { sessionId: session.id, shownAt: Date.now() }
+      if (desktop && notice !== undefined) {
+        notice.onshow = () => {
+          if (!active) {
+            notice.close()
+            return
+          }
+          const previous = desktopNotices.get(session.id)
+          desktopNotices.set(session.id, notice)
+          previous?.close()
+        }
+        notice.onclose = () => {
+          if (desktopNotices.get(session.id) === notice) desktopNotices.delete(session.id)
+        }
+      }
     }
   }
   const unsubscribe = store.subscribe(observe)
   observe()
   return () => {
     active = false
-    pending = undefined
-    releaseClaim()
     unsubscribe()
-    if (listening) {
-      window.removeEventListener('focus', activate)
-      document.removeEventListener('visibilitychange', onVisibilityChange)
-      window.removeEventListener('pointerdown', onInput)
-      window.removeEventListener('keydown', onInput)
-      window.removeEventListener('keyup', onInput)
-      window.removeEventListener('wheel', onInput)
-    }
+    for (const notice of desktopNotices.values()) notice.close()
+    desktopNotices.clear()
   }
 }
 

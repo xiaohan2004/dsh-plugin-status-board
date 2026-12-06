@@ -2,7 +2,6 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   createNotificationPreferences,
   isDesktopApp,
-  readNoticeActivity,
   requestDesktopFocus,
   watchSessionNotifications,
 } from '../src/client/notifications.ts'
@@ -13,36 +12,9 @@ import { STATUS_BOARD_FOCUS_PATH } from '../src/shared/route.ts'
 import { STATUS_BOARD_TURN_ATTENTION, STATUS_BOARD_TURN_COMPLETION } from '../src/shared/turn-attention.ts'
 
 afterEach(() => {
-  vi.useRealTimers()
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
 })
-
-type Listener = () => void
-
-/** A DOM-like target that records its listeners, so the fixture can activate. */
-function eventTarget<T extends object>(base: T) {
-  const listeners = new Map<string, Set<Listener>>()
-  return {
-    ...base,
-    addEventListener(type: string, listener: Listener) {
-      const set = listeners.get(type) ?? new Set<Listener>()
-      set.add(listener)
-      listeners.set(type, set)
-    },
-    removeEventListener(type: string, listener: Listener) {
-      listeners.get(type)?.delete(listener)
-    },
-    emit(type: string) {
-      for (const listener of [...(listeners.get(type) ?? [])]) listener()
-    },
-    listenerCount(): number {
-      let total = 0
-      for (const set of listeners.values()) total += set.size
-      return total
-    },
-  }
-}
 
 function fixture(initial?: Partial<SessionSummaryLike>, focused = true, location?: Partial<Location>) {
   let listener: (() => void) | undefined
@@ -72,13 +44,14 @@ function fixture(initial?: Partial<SessionSummaryLike>, focused = true, location
   const focus = vi.fn()
   const open = vi.fn()
   const raise = vi.fn()
-  const doc = eventTarget({ visibilityState: 'visible' as DocumentVisibilityState, hasFocus: () => focused })
-  const win = eventTarget({ focus, location })
+  const doc = { visibilityState: 'visible', hasFocus: () => focused }
+  const win = Object.assign(new EventTarget(), { focus, location })
   let last: FakeNotification | undefined
   class FakeNotification {
     static permission: NotificationPermission = 'granted'
     readonly close = vi.fn()
     onclick: (() => void) | undefined
+    onshow: (() => void) | undefined
     onclose: (() => void) | undefined
     constructor(title: string, options: NotificationOptions) {
       show(title, options)
@@ -87,23 +60,12 @@ function fixture(initial?: Partial<SessionSummaryLike>, focused = true, location
   }
   vi.stubGlobal('document', doc)
   vi.stubGlobal('window', win)
-  const saved = new Map<string, string>()
-  vi.stubGlobal('localStorage', {
-    getItem: (key: string) => saved.get(key) ?? null,
-    setItem: (key: string, value: string) => { saved.set(key, value) },
-    removeItem: (key: string) => { saved.delete(key) },
-  })
   vi.stubGlobal('Notification', FakeNotification)
-  // The activation fallback is a Desktop-shell affordance; the tests that pass
-  // a `dsh-app:` location are the ones that exercise it.
-  const desktop = location?.protocol === 'dsh-app:'
-  const stop = watchSessionNotifications(state, preferences, open, undefined, raise, desktop)
+  const stop = watchSessionNotifications(state, preferences, open, undefined, raise)
   return {
     doc, win, show, focus, open, raise, preferences,
     stop() { stop(); disconnect?.(); state.dispose() },
     last: () => last,
-    /** Simulate the platform activating the DSH window. */
-    activate() { win.emit('focus') },
     publish(changes: Partial<SessionSummaryLike>, nextOther = other) {
       row = { ...row, ...changes }
       other = nextOther
@@ -139,11 +101,10 @@ describe('session notifications', () => {
     expect(f.focus).toHaveBeenCalledOnce()
     expect(f.raise).toHaveBeenCalledOnce()
     expect(f.open).toHaveBeenCalledExactlyOnceWith('visible-session')
-    // The switch is the payload; raising the window is cosmetic and comes after.
-    expect(f.open.mock.invocationCallOrder[0]).toBeLessThan(f.raise.mock.invocationCallOrder[0] ?? Number.POSITIVE_INFINITY)
-    // The toast closes last: a failing close must not be able to eat the click.
-    expect(f.open.mock.invocationCallOrder[0])
-      .toBeLessThan(f.last()?.close.mock.invocationCallOrder[0] ?? Number.POSITIVE_INFINITY)
+    const openOrder = f.open.mock.invocationCallOrder[0]!
+    expect(openOrder).toBeLessThan(f.raise.mock.invocationCallOrder[0]!)
+    expect(openOrder).toBeLessThan(f.focus.mock.invocationCallOrder[0]!)
+    expect(openOrder).toBeLessThan(f.last()!.close.mock.invocationCallOrder[0]!)
     f.stop()
   })
 
@@ -233,10 +194,38 @@ describe('session notifications', () => {
     f.stop()
   })
 
-  it('fits Windows desktop UUID tags and still opens the original conversation', () => {
+  it('lets a replacement desktop banner open its session while another session is visible', () => {
+    const f = fixture({ retainedBy: { mainView: 1 } }, true, { protocol: 'dsh-app:' })
+    const other = { id: 'other-session', title: 'Another session', running: true, retainedBy: {} }
+    f.publish({}, other)
+    f.publish({}, { ...other, running: false, projectionValues: { [STATUS_BOARD_TURN_COMPLETION]: 12 } })
+    const first = f.last()!
+    first.onshow?.()
+    f.publish({}, { ...other, running: false, projectionValues: { [STATUS_BOARD_TURN_COMPLETION]: 18 } })
+    const replacement = f.last()!
+    expect(f.show.mock.calls.map(([, options]) => options)).toEqual([
+      { body: 'Another session', silent: false },
+      { body: 'Another session', silent: false },
+    ])
+    expect(first.close).not.toHaveBeenCalled()
+    replacement.onshow?.()
+    expect(first.close).toHaveBeenCalledOnce()
+    first.onclose?.()
+
+    f.win.dispatchEvent(new Event('focus'))
+    expect(f.open).not.toHaveBeenCalled()
+    replacement.onclick?.()
+    expect(f.open).toHaveBeenCalledExactlyOnceWith('other-session')
+    expect(replacement.close).toHaveBeenCalledOnce()
+    replacement.onclose?.()
+    f.stop()
+    expect(replacement.close).toHaveBeenCalledOnce()
+  })
+
+  it('fits long web tags within the Windows limit and keeps one tag per session', () => {
     const id = '2692893f-6e90-4882-8881-da1462b3e677'
     const otherId = '2692893f-6e90-4882-8881-da1462b3e678'
-    const f = fixture({ id }, false, { origin: 'null', protocol: 'dsh-app:', host: 'app' })
+    const f = fixture({ id }, false, { origin: 'https://dsh.test', protocol: 'https:' })
     const projectionValues = { [STATUS_BOARD_TURN_COMPLETION]: 12 }
     f.publish({ running: false, projectionValues })
     f.publish({ projectionValues: { [STATUS_BOARD_TURN_COMPLETION]: 18 } })
@@ -250,7 +239,7 @@ describe('session notifications', () => {
     expect(tags[0]).not.toBe(tags[2])
     for (const tag of tags) {
       expect(typeof tag).toBe('string')
-      expect(`n#dsh-app://app#${tag}`.length).toBeLessThanOrEqual(64)
+      expect(`n#https://dsh.test#${tag}`.length).toBeLessThanOrEqual(64)
     }
     f.stop()
   })
@@ -308,117 +297,6 @@ describe('session notifications', () => {
     f.publish(failure)
     expect(f.show).toHaveBeenCalledTimes(2)
     f.stop()
-  })
-})
-
-describe('desktop notification activation fallback', () => {
-  const DESKTOP = { origin: 'null', protocol: 'dsh-app:', host: 'app' } as Partial<Location>
-  const completion = { [STATUS_BOARD_TURN_COMPLETION]: 12 }
-
-  it('opens the notified session when the window is activated after the banner is gone', () => {
-    vi.useFakeTimers()
-    const f = fixture(undefined, false, DESKTOP)
-    f.publish({ running: false, projectionValues: completion })
-    expect(f.show).toHaveBeenCalledOnce()
-    vi.advanceTimersByTime(20_000)
-    f.activate()
-    // The switch waits out the input grace so a return on purpose can cancel it.
-    expect(f.open).not.toHaveBeenCalled()
-    vi.advanceTimersByTime(400)
-    expect(f.open).toHaveBeenCalledExactlyOnceWith('visible-session')
-    // The window is already in front; nothing has to raise it on this path.
-    expect(f.raise).not.toHaveBeenCalled()
-    // One notice claims one activation.
-    f.activate()
-    vi.advanceTimersByTime(400)
-    expect(f.open).toHaveBeenCalledOnce()
-    f.stop()
-  })
-
-  it('does not switch when the user comes back to keep working', () => {
-    vi.useFakeTimers()
-    const f = fixture(undefined, false, DESKTOP)
-    f.publish({ running: false, projectionValues: completion })
-    f.activate()
-    f.win.emit('pointerdown')
-    vi.advanceTimersByTime(1_000)
-    expect(f.open).not.toHaveBeenCalled()
-    // That return consumed the notice, so a later activation must not take it.
-    f.activate()
-    vi.advanceTimersByTime(1_000)
-    expect(f.open).not.toHaveBeenCalled()
-    f.stop()
-  })
-
-  it('ignores an activation that arrives after the notice window', () => {
-    vi.useFakeTimers()
-    const f = fixture(undefined, false, DESKTOP)
-    f.publish({ running: false, projectionValues: completion })
-    vi.advanceTimersByTime(31_000)
-    f.activate()
-    vi.advanceTimersByTime(1_000)
-    expect(f.open).not.toHaveBeenCalled()
-    f.stop()
-  })
-
-  it('honors the opt-out', () => {
-    const f = fixture(undefined, false, DESKTOP)
-    f.publish({ running: false, projectionValues: completion })
-    f.preferences.set('returnOnActivate', false)
-    f.activate()
-    expect(f.open).not.toHaveBeenCalled()
-    f.stop()
-  })
-
-  it('never arms the fallback outside the desktop shell', () => {
-    const f = fixture(undefined, false)
-    f.publish({ running: false, projectionValues: completion })
-    expect(f.win.listenerCount()).toBe(0)
-    f.activate()
-    expect(f.open).not.toHaveBeenCalled()
-    f.stop()
-  })
-
-  it('does not reopen a notice the banner click already handled', () => {
-    const f = fixture(undefined, false, DESKTOP)
-    f.publish({ running: false, projectionValues: completion })
-    f.last()?.onclick?.()
-    f.activate()
-    expect(f.open).toHaveBeenCalledOnce()
-    f.stop()
-  })
-
-  it('reports a failing switch and still raises the window', () => {
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
-    const f = fixture(undefined, false)
-    f.open.mockImplementation(() => { throw new Error('sessions.retain: unknown session') })
-    f.publish({ running: false, projectionValues: completion })
-    expect(() => f.last()?.onclick?.()).not.toThrow()
-    expect(f.raise).toHaveBeenCalledOnce()
-    expect(warn).toHaveBeenCalledWith(expect.stringContaining('notification click failed'), expect.any(Error))
-    f.stop()
-  })
-})
-
-describe('notification click diagnostics', () => {
-  const completion = { [STATUS_BOARD_TURN_COMPLETION]: 12 }
-
-  it('records that a click reached the page and switched', () => {
-    const f = fixture(undefined, false)
-    f.publish({ running: false, projectionValues: completion })
-    f.last()?.onclick?.()
-    expect(readNoticeActivity()).toMatchObject({ ok: true })
-    f.stop()
-  })
-
-  it('records a click that could no longer switch because the page was replaced', () => {
-    const f = fixture(undefined, false)
-    f.publish({ running: false, projectionValues: completion })
-    const notice = f.last()
-    f.stop()
-    notice?.onclick?.()
-    expect(readNoticeActivity()).toMatchObject({ ok: false })
-    expect(readNoticeActivity()?.error).toContain('reloaded')
   })
 })
 

@@ -40,13 +40,6 @@ export interface LocaleFile {
     readonly badge: string
     readonly badgeDescription: string
     readonly badgeUnavailable: string
-    /** Opt-out for treating a window activation as the notification click. */
-    readonly returnOnActivate: string
-    readonly returnOnActivateDescription: string
-    readonly returnOnActivateUnavailable: string
-    /** Evidence line: the last notification click this page received. */
-    readonly lastClick: string
-    readonly lastClickFailed: string
   }
   readonly panel: {
     readonly title: string

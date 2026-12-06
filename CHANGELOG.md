@@ -4,6 +4,19 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.7.5] — 2026-12-06
+
+### Fixed
+
+- Open the session selected by a notification banner before focusing the
+  window or dismissing the banner. Give each desktop banner its own platform
+  ID so replacing a session's previous banner preserves the click handler.
+
+### Removed
+
+- Removed session switching on window activation, its settings toggle, and the
+  notification click status shown in settings.
+
 ## [0.7.4] — 2026-12-06
 
 ### Added
