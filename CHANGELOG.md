@@ -4,6 +4,16 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.7.1] — 2026-12-06
+
+### Changed
+
+- Reword the desktop setting that reopens the session an alert named. The toggle
+  now says what it changes — what happens while it is on, what happens while it
+  is off, and which ways of returning to the window count. The previous copy
+  described the platform defect instead of the behavior, which read as jargon in
+  a settings page.
+
 ## [0.7.0] — 2026-12-06
 
 ### Added
